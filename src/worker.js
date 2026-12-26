@@ -169,8 +169,8 @@ async function novoPedido(req, env, ctx) {
   if (medida) docs.push({ ...base, piece: '', item: 'Peça sob medida', obs: medida, qty: 1, h: 0, min: 0, extra: 0, manual: null, lines: [] });
   const total = r2(docs.reduce((s, o) => s + (o.manual || 0), 0)), l = d.config.loja || {}, pagar = total > 0 && temPix(l);
   // Com Pix, o pedido fica escondido até o cliente enviar o comprovante. Abandonados somem após 30 dias.
-  if (pagar) docs.forEach(o => { o.status = 'aguardando'; });
-  await env.DB.prepare("DELETE FROM docs WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.status') = 'aguardando' AND json_extract(data, '$.at') < ?").bind(Date.now() - 30 * 864e5).run();
+  if (pagar) docs.forEach(o => { o.status = 'aguardando'; o.pagar = total; });
+  await env.DB.prepare("DELETE FROM docs WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.status') = 'aguardando' AND json_extract(data, '$.comp') IS NULL AND json_extract(data, '$.at') < ?").bind(Date.now() - 30 * 864e5).run();
   await env.DB.batch(docs.map(o => gravar(env.DB, 'pedidos/' + crypto.randomUUID(), o)));
   if (!pagar) ctx.waitUntil(avisar(env, new URL(req.url).origin));
   return json({ codigo: code, total, chave: pagar ? await hmac(senha(env), 'comprovante' + code) : null, pix: pagar ? pix({ chave: l.pixChave, nome: l.pixNome, cidade: l.pixCidade, valor: total, id: code }) : null }, 201);
@@ -186,11 +186,13 @@ async function comprovante(req, env, ctx, u) {
   if (!tipo || b.length > 1500000) throw new Erro(400, 'Envie uma foto, um print ou um PDF de até 1,5 MB.');
   const alvo = "path LIKE 'pedidos/%' AND json_extract(data, '$.code') = ? AND json_extract(data, '$.status') = 'aguardando'";
   if (!await env.DB.prepare(`SELECT 1 FROM docs WHERE ${alvo}`).bind(code).first()) throw new Erro(409, 'O comprovante deste pedido já foi recebido.');
+  // Leitura automática falhou: guarda para o dono analisar, sem dar o pedido como recebido.
+  const lido = u.searchParams.get('lido') === '1';
   await env.DB.batch([
     env.DB.prepare('INSERT OR REPLACE INTO comprovantes VALUES (?, ?, ?)').bind(code, tipo, b),
-    env.DB.prepare(`UPDATE docs SET data = json_set(data, '$.status', 'novo', '$.comp', 1) WHERE ${alvo}`).bind(code),
+    env.DB.prepare(`UPDATE docs SET data = json_set(json_remove(data, '$.chk'), '$.status', '${lido ? 'novo' : 'aguardando'}', '$.comp', 1) WHERE ${alvo}`).bind(code),
   ]);
-  ctx.waitUntil(avisar(env, u.origin));
+  if (lido) ctx.waitUntil(avisar(env, u.origin));
   return json({ ok: true });
 }
 

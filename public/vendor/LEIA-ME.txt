@@ -1,0 +1,1 @@
+qrcode-generator 1.4.4 (MIT). ocr/: tesseract.js e tesseract.js-core 5.1.1, dados em portugues do Tesseract, pdf.js 4.10.38 (Apache-2.0).

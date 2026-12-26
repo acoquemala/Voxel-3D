@@ -59,6 +59,7 @@ $('wa').addEventListener('blur', () => { const d = fone($('wa').value); if (fone
 let pg = null; try { pg = JSON.parse(localStorage.getItem('pendente')); } catch {}
 const pendente = v => { pg = v; try { v ? localStorage.setItem('pendente', JSON.stringify(v)) : localStorage.removeItem('pendente'); } catch {} $('pend').hidden = !v; };
 $('pend').hidden = !pg;
+const analise = codigo => { $('corpo').innerHTML = `<h3 id="ok">Comprovante enviado para análise</h3><p style="margin-top:10px">Código <b>${esc(codigo)}</b>. Vamos conferir o pagamento. Se ele não for encontrado, o pedido não será produzido.</p>`; };
 const recebido = (codigo, pago) => { $('corpo').innerHTML = `<h3 id="ok">Pedido recebido</h3><p style="margin-top:10px">Seu código é <b>${esc(codigo)}</b>. ${pago ? 'Vamos conferir o pagamento e chamar' : 'Vamos chamar'} você no WhatsApp para confirmar prazo e entrega${pago ? '' : ' e combinar o pagamento'}.</p>`; };
 const jpeg = async f => {
   const i = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(i.width, i.height)), c = document.createElement('canvas');
@@ -68,21 +69,29 @@ const jpeg = async f => {
 function pagamento() {
   $('fp').hidden = true;
   const q = qrcode(0, 'M'); q.addData(pg.pix); q.make();
-  $('corpo').innerHTML = `<h3>Falta pagar ${brl(pg.total)} por Pix</h3><p style="margin-top:8px"><b>Seu pedido só chega para nós depois que você enviar o comprovante.</b> Código: ${esc(pg.codigo)}</p><p style="margin-top:12px">Leia o QR Code ou copie o código no app do seu banco. Confira o nome e o valor antes de pagar. O frete é combinado à parte.</p><img class="qr" alt="QR Code do Pix" src="${q.createDataURL(5, 20)}"><label>Pix copia e cola<textarea id="px" rows="3" readonly></textarea></label><button id="cp" style="margin:12px 0 24px">Copiar código Pix</button><form id="fc"><label>Comprovante do Pix (foto, print ou PDF)<input type="file" id="cpv" accept="image/*,application/pdf" required></label><p id="ec" class="bad" role="alert"></p><button class="p" id="cb">Enviar comprovante e concluir</button></form><button class="lk" id="ds" style="margin-top:14px">Desistir deste pedido</button>`;
+  $('corpo').innerHTML = `<h3>Falta pagar ${brl(pg.total)} por Pix</h3><p style="margin-top:8px"><b>Seu pedido só chega para nós depois que você enviar o comprovante.</b> Código: ${esc(pg.codigo)}</p><p style="margin-top:12px">Leia o QR Code ou copie o código no app do seu banco. Confira o nome e o valor antes de pagar. O frete é combinado à parte.</p><img class="qr" alt="QR Code do Pix" src="${q.createDataURL(5, 20)}"><label>Pix copia e cola<textarea id="px" rows="3" readonly></textarea></label><button id="cp" style="margin:12px 0 24px">Copiar código Pix</button><form id="fc"><label>Comprovante do Pix (foto, print ou PDF)<input type="file" id="cpv" accept="image/*,application/pdf" required></label><p id="ec" class="bad" role="alert"></p><button class="p" id="cb">Enviar comprovante e concluir</button><button id="ca" value="analise" hidden>Já paguei, enviar para análise</button></form><button class="lk" id="ds" style="margin-top:14px">Desistir deste pedido</button>`;
   $('px').value = pg.pix;
   $('cp').onclick = async () => { try { await navigator.clipboard.writeText(pg.pix); $('cp').textContent = 'Código copiado'; } catch { $('px').select(); } };
+  prepararLeitura(); $('cpv').onchange = () => { $('ec').textContent = ''; $('ca').hidden = true; };
   let certeza = false; $('ds').onclick = () => { if (!certeza) { certeza = true; $('ds').textContent = 'Se você já pagou, não desista: envie o comprovante. Clique de novo para desistir.'; return; } pendente(null); carrinho(); };
   $('fc').onsubmit = async e => {
-    e.preventDefault(); $('cb').disabled = true; $('ec').textContent = '';
+    e.preventDefault(); const forcar = e.submitter?.id === 'ca'; $('cb').disabled = $('ca').disabled = true; $('ec').textContent = '';
     try {
       const f = $('cpv').files[0]; let b = f;
       if (f.type !== 'application/pdf') try { b = await jpeg(f); } catch { $('ec').textContent = 'Não consegui abrir esta imagem. Envie um print da tela.'; return; }
       if (b.size > 1500000) { $('ec').textContent = 'O arquivo é grande demais. Envie um print da tela.'; return; }
-      const r = await fetch(`/api/comprovante?codigo=${encodeURIComponent(pg.codigo)}&chave=${encodeURIComponent(pg.chave)}`, { method: 'POST', body: b });
+      let lido = false;
+      if (!forcar) {
+        $('cb').textContent = 'Lendo o comprovante…';
+        let v; try { v = await lerComprovante(b, pg.total); } catch { v = { ok: false, motivos: ['Não consegui ler este arquivo.'] }; }
+        lido = v.ok;
+        if (!lido) { $('ec').textContent = v.motivos.join(' ') + ' Envie o comprovante do Pix já pago, inteiro e nítido.'; $('ca').hidden = false; return; }
+      }
+      const r = await fetch(`/api/comprovante?lido=${lido ? 1 : 0}&codigo=${encodeURIComponent(pg.codigo)}&chave=${encodeURIComponent(pg.chave)}`, { method: 'POST', body: b });
       if (!r.ok && r.status !== 409) { $('ec').textContent = (await r.json()).erro; return; }
-      const c = pg.codigo; pendente(null); recebido(c, true);
+      const c = pg.codigo; pendente(null); lido ? recebido(c, true) : analise(c);
     } catch { $('ec').textContent = 'Sem conexão. Tente enviar de novo.'; }
-    finally { if ($('cb')) $('cb').disabled = false; }
+    finally { if ($('cb')) { $('cb').disabled = $('ca').disabled = false; $('cb').textContent = 'Enviar comprovante e concluir'; } }
   };
 }
 $('pendB').onclick = () => { $('car').showModal(); pagamento(); };
