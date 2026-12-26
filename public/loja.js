@@ -16,7 +16,16 @@ function catalogo() {
     : `<svg class="sem" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6 90 28V72L50 94 10 72V28Z" fill="${cor(p.cores[0])}"/><path d="M50 50 90 28V72L50 94Z" fill="#000" opacity=".28"/><path d="M50 6 90 28 50 50 10 28Z" fill="#fff" opacity=".3"/></svg>`}
     <h3>${esc(p.nome)}</h3>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}${p.opcoes.length ? `<label>Cor<select data-cor="${esc(p.id)}">${p.opcoes.map(o => `<option value="${esc(o.id)}">${esc(o.nome)}</option>`).join('')}</select></label>` : ''}<p class="s">${prazo((p.opcoes[0] || p).temMaterial)}</p><strong>${brl((p.opcoes[0] || p).preco)}</strong><button class="p" data-add="${esc(p.id)}">Adicionar</button></article>`).join('')
     || '<p>O catálogo está sendo montado. Você já pode pedir uma peça sob medida logo abaixo.</p>';
+  $('bp').hidden = !pecas.length; filtrar();
 }
+// Só esconde os cartões, para não perder a cor que o cliente já escolheu.
+const limpo = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function filtrar() {
+  const q = limpo($('bp').value).split(/\s+/).filter(Boolean); let n = 0;
+  document.querySelectorAll('.pc').forEach((e, i) => { const p = pecas[i], t = limpo([p.nome, p.desc, ...p.opcoes.map(o => o.nome)].join(' ')); e.hidden = !q.every(x => t.includes(x)); n += !e.hidden; });
+  $('bn').hidden = !q.length || n > 0; $('bn').innerHTML = $('bn').hidden ? '' : 'Nenhuma peça encontrada. Tente outra palavra ou <a href="#medida">peça sob medida</a>.';
+}
+$('bp').oninput = filtrar;
 function carrinho() {
   const l = itens();
   $('corpo').innerHTML = l.map(p => `<div class="it"><div><b>${esc(p.nome)}</b><div class="s">${brl(p.preco)} cada</div></div><input type="number" min="1" max="500" step="1" inputmode="numeric" value="${car.itens[p.k]}" data-q="${esc(p.k)}" aria-label="Quantidade de ${esc(p.nome)}"><button class="lk" data-rm="${esc(p.k)}">Remover</button></div>`).join('')

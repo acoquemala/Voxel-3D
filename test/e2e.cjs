@@ -78,7 +78,14 @@ const { chromium } = require('playwright'), assert = require('assert'), U = proc
   assert.equal(await m.locator('[data-a=fim]').count(), 0); await foto(p, 10); await v.locator('[data-a=fim]').click(); assert(/As 2 peças do pedido de Cliente Teste foram entregues\?.*falta 55 g de PLA azul/.test(await p.innerText('#ask'))); await p.click('#aN'); assert.equal((await pedidos()).filter(o => o.status === 'entregue').length, 0);
   await v.locator('[data-a=fim]').click(); await p.click('#aY'); await p.waitForFunction(() => /concluído/.test(document.querySelector('#toast').textContent)); { const e = (await pedidos()).filter(o => o.status === 'entregue'); assert(e.length === 2 && e.every(o => o.doneAt && o.client === 'Cliente Teste')); }
   await p.waitForFunction(() => document.querySelectorAll('.o').length === 1); await p.selectOption('#fs', 'entregue'); assert.equal(await p.locator('.o').count(), 2); assert.equal(await p.locator('[data-a=fim]').count(), 0); assert(/790 g/.test(await p.innerText('#shelf')));
-  await c.setViewportSize({ width: 375, height: 850 }); await c.reload({ waitUntil: 'domcontentloaded' }); await c.waitForSelector('.pc'); await foto(c, 3);
+  // Buscas
+  await p.selectOption('#fs', 'ativos'); await p.fill('#q', 'téste cliente'); assert.equal(await p.locator('.o').count(), 1); assert(/1 resultado aqui e 2 em outros status/.test(await p.innerText('#qi'))); await p.click('#qt'); assert.equal(await p.locator('.o').count(), 3);
+  const hoje = await p.evaluate(() => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10)); await p.fill('#qd', hoje); assert.equal(await p.locator('.o').count(), 3); await foto(p, 11);
+  await p.fill('#qd', '2020-01-01'); assert.equal(await p.locator('.o').count(), 0); await p.click('#ql'); assert(await p.isHidden('#qi')); assert.equal(await p.locator('.o').count(), 4);
+  await p.setViewportSize({ width: 375, height: 850 }); assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 375); await p.locator('.tp').scrollIntoViewIfNeeded(); { const a = await p.locator('#qd').boundingBox(), f = await p.locator('#fs').boundingBox(); assert(a.x + a.width <= f.x, 'data por cima do filtro'); } await foto(p, 12);
+  await c.reload({ waitUntil: 'domcontentloaded' }); await c.waitForSelector('.pc'); const vis = () => c.locator('.pc:visible').count(), tot = await vis();
+  await c.fill('#bp', 'VÁSO'); assert.equal(await vis(), 1); await c.fill('#bp', 'zzz'); assert.equal(await vis(), 0); assert(/Nenhuma peça/.test(await c.innerText('#bn'))); await c.fill('#bp', ''); assert.equal(await vis(), tot); assert(await c.isHidden('#bn'));
+  await c.setViewportSize({ width: 375, height: 850 }); await c.reload({ waitUntil: 'domcontentloaded' }); await c.waitForSelector('.pc'); await c.locator('#catalogo').scrollIntoViewIfNeeded(); await c.evaluate(() => document.querySelector('#catalogo').scrollIntoView()); await foto(c, 3);
   assert.equal(await c.evaluate(() => document.documentElement.scrollWidth), 375);
   let u; for (let i = 0; i < 14; i++) u = (await post(ok)).status; assert.equal(u, 429);
   console.log('Tudo certo'); await b.close();

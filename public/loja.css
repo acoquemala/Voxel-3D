@@ -7,7 +7,7 @@ button,.b{font:600 16px Figtree,sans-serif;min-height:46px;padding:9px 18px;bord
 .p{background:var(--act);color:var(--on);border-color:var(--act)}button:disabled{opacity:.5}:focus-visible{outline:3px solid var(--act);outline-offset:2px}
 .hero{background:var(--band)}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-block:16px}.marca{display:flex;align-items:center;gap:12px}.marca img{flex:none}.top b{font:700 22px "Familjen Grotesk",sans-serif}
 .cena{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;align-items:end}.cena>div{align-self:center;padding-block:24px 48px}.cena p{margin:18px 0 26px;max-width:46ch;font-size:19px}.cena svg{display:block;width:100%}
-#catalogo{padding-block:56px}.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:32px 24px;margin-top:26px}
+#catalogo{padding-block:56px}#bp{margin:0;width:min(100%,360px)}#bn{margin-top:22px}.grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:32px 24px;margin-top:26px}
 .pc{display:flex;flex-direction:column;gap:7px}.pc img,.pc .sem{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px;background:var(--tint);display:block}.pc .sem{padding:16%}
 .pc strong{font:700 25px "Familjen Grotesk",sans-serif}.pc button{margin-top:auto}.s{color:var(--soft);font-size:15px}
 .faixa{background:var(--tint);padding-block:56px}.duas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}.duas p{margin-top:14px}
