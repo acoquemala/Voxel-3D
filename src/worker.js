@@ -77,12 +77,12 @@ function livre(d, id) {
 const cores = (p, d) => (p.cores || []).filter(i => d.materiais[i]);
 const comCor = (p, cor, d) => cor ? { ...p, lines: p.lines.map((l, i) => i ? l : { ...l, m: cor, n: d.materiais[cor].name }) } : p;
 
-// Pix copia e cola (BR Code estático do Banco Central).
-export function pix({ chave, nome, cidade, valor, id }) {
+// Pix copia e cola (BR Code estático do Banco Central). Identificador neutro (***): alguns bancos recebedores podem recusar um que não conhecem.
+export function pix({ chave, nome, cidade, valor }) {
   const f = (n, v) => n + String(v.length).padStart(2, '0') + v;
   const lim = (v, n) => (v || '').normalize('NFD').replace(/[^A-Za-z0-9 ]/g, '').toUpperCase().slice(0, n).trim();
   const t = '000201' + f('26', f('00', 'br.gov.bcb.pix') + f('01', chave)) + '52040000' + '5303986' + f('54', valor.toFixed(2)) + '5802BR'
-    + f('59', lim(nome, 25)) + f('60', lim(cidade, 15)) + f('62', f('05', id)) + '6304';
+    + f('59', lim(nome, 25)) + f('60', lim(cidade, 15)) + f('62', f('05', '***')) + '6304';
   let c = 0xffff;
   for (const x of enc.encode(t)) { c ^= x << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000 ? c << 1 ^ 0x1021 : c << 1) & 0xffff; }
   return t + c.toString(16).toUpperCase().padStart(4, '0');
@@ -173,7 +173,7 @@ async function novoPedido(req, env, ctx) {
   await env.DB.prepare("DELETE FROM docs WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.status') = 'aguardando' AND json_extract(data, '$.comp') IS NULL AND json_extract(data, '$.at') < ?").bind(Date.now() - 30 * 864e5).run();
   await env.DB.batch(docs.map(o => gravar(env.DB, 'pedidos/' + crypto.randomUUID(), o)));
   if (!pagar) ctx.waitUntil(avisar(env, new URL(req.url).origin));
-  return json({ codigo: code, total, chave: pagar ? await hmac(senha(env), 'comprovante' + code) : null, pix: pagar ? pix({ chave: l.pixChave, nome: l.pixNome, cidade: l.pixCidade, valor: total, id: code }) : null }, 201);
+  return json({ codigo: code, total, chave: pagar ? await hmac(senha(env), 'comprovante' + code) : null, pix: pagar ? pix({ chave: l.pixChave, nome: l.pixNome, cidade: l.pixCidade, valor: total }) : null }, 201);
 }
 
 async function comprovante(req, env, ctx, u) {

@@ -9,7 +9,7 @@ assert(av('Comprovante de Pix R$ 1.310,00', 1310) && av('PIX ENVIADO RS 5,50', 5
 assert(!av('Pix agendado R$ 5,50', 5.5) && !av('Pix R$ 15,50', 5.5) && !av('Comprovante de agendamento Pix R$ 5,50', 5.5) && !av('foto do gato 5,50', 5.5) && !av('', 5.5) && !av('Pix copia e cola R$ 5,50', 5.5) && !av('Pix em processamento R$ 5,50', 5.5));
 const crc = t => { let c = 0xffff; for (const x of Buffer.from(t)) { c ^= x << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000 ? c << 1 ^ 0x1021 : c << 1) & 0xffff; } return c.toString(16).toUpperCase().padStart(4, '0'); };
 assert.equal(crc('123456789'), '29B1');
-const k = pix({ chave: 'a@b.co', nome: 'Ana', cidade: 'Rio', valor: 5, id: 'AB12' });
+const k = pix({ chave: 'a@b.co', nome: 'Ana', cidade: 'Rio', valor: 5 }); assert(k.includes('62070503***6304'));
 assert.equal(k.slice(-4), crc(k.slice(0, -4)));
 
 const s = new DatabaseSync(':memory:');
