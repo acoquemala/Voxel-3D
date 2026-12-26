@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<title>Painel da loja</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1113);--ink:light-dark(#23141a,#fbeeea);--soft:light-dark(#6b565c,#c5adad);--line:light-dark(#e5d9d9,#45333a);--band:light-dark(#ff9780,#6e2a20);--field:light-dark(#fff,#281b1f);--tint:light-dark(#fff0ec,#2a1b1e);--act:light-dark(#2433d1,#aab4ff);--on:light-dark(#fff,#14183f);--bad:light-dark(#b3122d,#ff9aa5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Familjen Grotesk",Figtree,sans-serif;line-height:1.08;margin:0}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:28px}h3{font-size:19px}p{margin:0}
+.w{max-width:1240px;margin:auto;padding-inline:max(16px,4vw)}
+.band{background:var(--band);padding-block:28px 24px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sp{justify-content:space-between}
+button,.b{font:600 16px Figtree,sans-serif;min-height:44px;padding:8px 16px;border-radius:9px;border:1.5px solid currentColor;background:none;color:inherit;cursor:pointer}
+button.p{background:var(--act);color:var(--on);border-color:var(--act)}
+button.q{border-color:transparent;text-decoration:underline;text-underline-offset:3px;padding-inline:8px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+.shelf{display:flex;gap:12px;overflow-x:auto;padding:22px 4px 6px;scroll-snap-type:x proximity}
+.sp1{flex:0 0 148px;scroll-snap-align:start;border:0;padding:4px;text-align:left;font-weight:500;line-height:1.3;border-radius:12px}
+.sp1 svg{display:block;width:128px;height:128px;margin-bottom:8px}.sp1 b{display:block;overflow-wrap:anywhere}
+.sp1 big{display:block;font:700 24px "Familjen Grotesk",sans-serif}
+.ghost{opacity:.55}
+.empty1{align-self:center;flex:1 0 230px;max-width:420px}.empty1 p{margin:6px 0 14px}
+nav{border-bottom:1px solid var(--line)}nav .w{display:flex;gap:22px;overflow-x:auto}
+nav a{color:var(--soft);text-decoration:none;font-weight:600;padding:13px 0;border-bottom:3px solid transparent;flex:none}
+nav a[aria-current]{color:var(--ink);border-color:var(--act)}
+main{padding-block:26px 70px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 24px}
+.figs b{display:block;font:700 clamp(19px,3.6vw,34px)/1.1 "Familjen Grotesk",sans-serif}
+.figs span,.s{color:var(--soft);font-size:14px}
+input,select,textarea{font:16px Figtree,sans-serif;color:inherit;background:var(--field);border:1.5px solid var(--line);border-radius:9px;min-height:44px;padding:8px 11px;width:100%}
+input[type=color]{padding:4px}
+label{display:block;font-weight:600;font-size:14px}label input,label select,label textarea{margin-top:4px;font-weight:400}
+.tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,190px);gap:10px;margin-bottom:8px}
+.o{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1.5fr) 130px 170px;gap:8px 20px;padding:18px 0;border-bottom:1px solid var(--line);align-items:start}
+.o h3,.m h3{overflow-wrap:anywhere}.o .pr{font:700 21px "Familjen Grotesk",sans-serif}
+.dot{display:inline-block;width:13px;height:13px;border-radius:50%;border:1px solid var(--ink);vertical-align:-1px;margin-right:6px}
+.bad{color:var(--bad);font-weight:600}.act{grid-column:1/-1;margin-left:-8px;gap:0}
+.act button,.m button.q{font-size:14px}
+.m{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,.7fr)) auto;gap:8px 18px;padding:16px 0;border-bottom:1px solid var(--line);align-items:center}
+.m .n{font-weight:700;font-size:18px;display:block}
+.g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.full{grid-column:1/-1}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+dialog{border:0;border-radius:16px;background:var(--bg);color:var(--ink);width:min(760px,calc(100% - 20px));max-height:calc(100% - 20px);padding:22px;overflow:auto}
+dialog::backdrop{background:#0009}dialog h2{margin-bottom:16px}
+.ln{display:grid;grid-template-columns:minmax(0,1fr) 120px 44px;gap:8px;margin-top:8px}.ln button{padding:0}
+.sum{background:var(--tint);border-radius:12px;padding:16px;margin:18px 0}
+.sum div{display:flex;justify-content:space-between;gap:12px}.sum .t{font:700 26px "Familjen Grotesk",sans-serif;border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.none{padding:44px 0;max-width:520px}.none p{margin:8px 0 16px}
+#toast{position:fixed;inset-inline:16px;bottom:18px;margin:auto;width:fit-content;max-width:520px;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;font-weight:500;z-index:9}
+#note{background:var(--tint);padding:12px 0}
+@media(max-width:760px){.o{grid-template-columns:minmax(0,1fr) minmax(0,150px)}.m{grid-template-columns:repeat(3,minmax(0,1fr))}.m>:first-child,.m>:last-child{grid-column:1/-1}}
+@media(max-width:480px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.ln{grid-template-columns:minmax(0,1fr) 84px 44px}.figs{gap:10px}dialog{padding:16px}}
+</style></head><body>
+<header class="band"><div class="w"><div class="row sp"><h1>Pedidos e estoque 3D</h1><div class="row"><button id="newM">Novo material</button><button id="newO" class="p">Novo pedido</button></div></div><div class="shelf" id="shelf"></div></div></header>
+<div id="note" role="status"><div class="w" id="noteT">Carregando seus dados…</div></div>
+<nav><div class="w"><a href="#pedidos">Pedidos</a><a href="#pecas">Peças</a><a href="#estoque">Estoque</a><a href="#custos">Custos</a><a href="#site">Site</a><a href="/" target="_blank" rel="noopener">Abrir a loja</a></div></nav>
+<main class="w">
+<section id="v-pedidos"><div class="figs" id="figs"></div><div class="tools"><input id="q" type="search" placeholder="Buscar peça ou cliente" aria-label="Buscar peça ou cliente"><select id="fs" aria-label="Filtrar por status"></select></div><div id="orders"></div></section>
+<section id="v-pecas" hidden><div class="row sp"><h2>Catálogo de peças</h2><button id="newP">Nova peça</button></div><p class="s" style="margin:6px 0 12px">Cadastre uma vez. No pedido, tempo, material, gastos e preço entram sozinhos.</p><div id="parts"></div></section>
+<section id="v-estoque" hidden><h2>Estoque</h2><p class="s" style="margin:6px 0 12px">Livre é o que sobra depois de separar o material dos pedidos aprovados.</p><div id="mats"></div></section>
+<section id="v-custos" hidden style="max-width:760px"><h2>Custos usados no preço</h2><p style="margin:8px 0 20px" id="cfgNote"></p><form id="cfg"><div class="g" id="cfgF"></div><p style="margin-top:18px"><button class="p">Salvar custos</button></p></form><p class="s" style="margin-top:16px">Mudanças valem para pedidos novos. Os já salvos mantêm os custos da época.</p></section>
+<section id="v-site" hidden style="max-width:760px"><h2>Dados da loja</h2><p style="margin:8px 0 20px">Aparecem no site dos clientes. As peças entram no site pelo cadastro, na aba Peças.</p><form id="lj"><div class="g"><label class="full">Nome da loja<input id="j-nome" maxlength="80"></label><label class="full">Frase de abertura<input id="j-frase" maxlength="160"></label><label class="full">WhatsApp com DDD<input id="j-whats" inputmode="tel" maxlength="20"></label></div><p class="row" style="margin-top:18px"><button class="p">Salvar dados</button><button type="button" class="q" id="sair">Sair do painel</button></p></form></section>
+</main>
+<dialog id="dlg" aria-labelledby="dt"></dialog><dialog id="ask" aria-label="Confirmação"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="/admin/api.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=v=>{let s=String(v??'').trim().replace(/[^\d,.-]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^[1-9]\d{0,2}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');const n=parseFloat(s);return isFinite(n)?Math.max(0,n):0};
+const brl=n=>(+n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),gr=n=>Math.round(+n||0).toLocaleString('pt-BR')+' g',inp=n=>n==null||n===''?'':String(Math.round(n*1000)/1000).replace('.',',');
+const col=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#888888',r2=n=>Math.round(n*100)/100;
+const ST={novo:'Novo do site',orcamento:'Orçamento',aprovado:'Aprovado',imprimindo:'Imprimindo',pronto:'Pronto',entregue:'Entregue',cancelado:'Cancelado'},USED=['imprimindo','pronto','entregue'],OPEN=['aprovado','imprimindo','pronto'];
+const CF=[['kwh','Energia (R$ por kWh)',.95],['watts','Consumo médio da impressora (W)',120],['wear','Desgaste da impressora (R$ por hora)',1.5],['rate','Seu trabalho (R$ por hora)',25],['loss','Perda de material (%)',5],['markup','Acréscimo sobre o custo (%)',100]];
+const DEF=Object.fromEntries(CF.map(c=>[c[0],c[2]]));
+let M=[],O=[],P=[],C=null,J=null,db=null,live={},cur=null,boot=null,ro=false;
+const ready=()=>db&&live.m&&live.o&&live.c&&live.p&&!ro;
+const mat=i=>M.find(m=>m.id===i);
+const need=(o,id)=>(o.lines||[]).reduce((s,l)=>s+(id&&l.m!==id?0:l.g),0)*o.qty*(1+o.p.loss/100);
+const sumBy=(id,sts,skip)=>O.reduce((s,o)=>s+(o.id!==skip&&sts.includes(o.status)?need(o,id):0),0);
+const zap=c=>{const d=String(c).replace(/\D/g,'');return d.length<=11?'55'+d:d};
+const hand=m=>m.inG-sumBy(m.id,USED),free=(m,skip)=>m.inG-sumBy(m.id,[...USED,'aprovado'],skip);
+const calc=o=>{const k=1+o.p.loss/100,q=o.qty,mt=o.lines.reduce((s,l)=>s+l.g*q*k/1000*l.kg,0),en=o.h*q*o.p.watts/1000*o.p.kwh,we=o.h*q*o.p.wear,la=o.min/60*o.p.rate,cost=mt+en+we+la+o.extra,price=o.manual??r2(cost*(1+o.markup/100));return{mt,en,we,la,cost,price,profit:price-cost}};
+const short=o=>[...new Set(o.lines.map(l=>l.m))].map(i=>{const m=mat(i);return m&&{m,miss:need(o,i)-free(m,o.id)}}).filter(x=>x&&x.miss>.5);
+const missTxt=a=>a.map(x=>gr(Math.ceil(x.miss))+' de '+x.m.name).join(' e ');
+let tt;const toast=s=>{$('toast').textContent=s;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,5000)};
+const note=s=>{$('note').hidden=!s;$('noteT').textContent=s||''};
+const save=async f=>{if(!ready()){toast('Ainda não consegui acessar os dados. Tente de novo em instantes.');return false}try{await f();return true}catch(e){toast(e?.status?e.message:e?.code==='quota_exceeded'?'O armazenamento está cheio.':e?.code==='invalid_argument'?'Você não tem permissão para alterar estes dados.':'Não foi possível salvar. Tente de novo.');return false}};
+const confirmar=(t,ok)=>new Promise(r=>{const d=$('ask');d.innerHTML=`<p style="margin-bottom:18px">${esc(t)}</p><div class="row"><button class="p" id="aY">${esc(ok)}</button><button id="aN">Voltar</button></div>`;let v=false;$('aY').onclick=()=>{v=true;d.close()};$('aN').onclick=()=>d.close();d.onclose=()=>r(v);d.showModal()});
+
+const spool=(c,l)=>{const r=17+27*Math.max(0,Math.min(1,l));let w='';for(let i=20;i<r-1;i+=4)w+=`<circle cx="50" cy="50" r="${i}" fill="none" stroke="#000" stroke-opacity=".17"/>`;return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="52" cy="53" r="46" fill="#000" opacity=".16"/><circle cx="50" cy="50" r="47" fill="#35262c"/><circle cx="50" cy="50" r="44" fill="#4d3a41"/><circle cx="50" cy="50" r="${r}" fill="${c}" stroke="#fff" stroke-opacity=".35"/>${w}<path d="M50 ${50-r}A${r} ${r} 0 0 1 ${50+r} 50L66 50A16 16 0 0 0 50 34Z" fill="#fff" opacity=".17"/><circle cx="50" cy="50" r="16" fill="#35262c"/><circle cx="50" cy="50" r="9" fill="var(--band)"/></svg>`};
+
+function render(){
+ const f=document.activeElement?.id;
+ $('shelf').innerHTML=M.length?M.map(m=>`<button class="sp1" data-a="mat" data-i="${esc(m.id)}">${spool(col(m.color),hand(m)/1000)}<b>${esc(m.name)}</b><big>${gr(free(m))}</big>${free(m)<0?'falta material':free(m)<m.min?'livre, estoque baixo':'livre'}</button>`).join(''):`<div class="sp1 ghost">${spool('#ffffff',1)}</div><div class="sp1 ghost">${spool('#2433d1',.55)}</div><div class="empty1"><h2>Comece pelo material</h2><p>Cadastre cada carretel com peso e preço. Depois é só lançar os pedidos.</p></div>`;
+ const op=O.filter(o=>OPEN.includes(o.status)),now=new Date(),mo=O.filter(o=>{const d=new Date(o.doneAt||0);return o.status==='entregue'&&d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()});
+ const S=(a,k)=>brl(a.reduce((s,o)=>s+calc(o)[k],0));
+ $('figs').innerHTML=[[S(op,'price'),`em ${op.length} ${op.length===1?'pedido':'pedidos'} em andamento`],[S(op,'profit'),'de lucro previsto neles'],[S(mo,'price'),'entregue neste mês']].map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
+ const q=$('q').value.trim().toLowerCase(),fs=$('fs').value,rank=Object.keys(ST);
+ const L=O.filter(o=>(!q||(o.item+' '+o.client).toLowerCase().includes(q))&&(fs==='todos'||(fs==='ativos'?!['entregue','cancelado'].includes(o.status):o.status===fs))).sort((a,b)=>(b.status==='novo')-(a.status==='novo')||['entregue','cancelado'].includes(a.status)-['entregue','cancelado'].includes(b.status)||(a.due||'9').localeCompare(b.due||'9')||b.at-a.at);
+ const t=new Date(now-now.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+ const nv=O.filter(o=>o.status==='novo').length;document.title=(nv?`(${nv}) `:'')+'Painel da loja';
+ $('orders').innerHTML=L.length?L.map(o=>{const c=calc(o),s=['novo','orcamento','aprovado'].includes(o.status)?short(o):[],late=o.due&&o.due<t&&!['entregue','cancelado','orcamento','novo'].includes(o.status),i=esc(o.id);
+ return `<article class="o"><div><h3>${o.qty>1?o.qty+' × ':''}${esc(o.item)}</h3><p class="s">${esc(o.client||'Sem cliente')}${o.code?` (pedido ${esc(o.code)})`:''}</p>${o.contact?`<p class="s"><a style="color:inherit" target="_blank" rel="noopener" href="https://wa.me/${zap(o.contact)}">Chamar no WhatsApp</a></p>`:''}${o.due?`<p class="s ${late?'bad':''}">${late?'Atrasado: ':'Entrega '}${esc(o.due.split('-').reverse().join('/'))}</p>`:''}</div><div>${o.lines.map(l=>`<div><i class="dot" style="background:${col(mat(l.m)?.color)}"></i>${esc(mat(l.m)?.name||l.n)}: ${gr(l.g*o.qty*(1+o.p.loss/100))}</div>`).join('')}${s.length?`<p class="bad">Falta ${esc(missTxt(s))}</p>`:''}${o.obs?`<p class="s" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(o.obs)}</p>`:''}</div><div><span class="pr">${o.lines.length?brl(c.price):'A orçar'}</span><p class="s ${c.profit<0?'bad':''}">${o.lines.length?(c.profit<0?'prejuízo':'lucro')+' '+brl(Math.abs(c.profit)):''}</p></div><select id="st-${i}" data-st="${i}" aria-label="Status de ${esc(o.item)}">${rank.map(k=>`<option value="${k}" ${k===o.status?'selected':''}>${ST[k]}</option>`).join('')}</select><div class="row act"><button class="q" data-a="edit" data-i="${i}">Editar</button><button class="q" data-a="dup" data-i="${i}">Repetir</button><button class="q" data-a="copy" data-i="${i}">Copiar orçamento</button><button class="q" data-a="del" data-i="${i}">Excluir</button></div></article>`}).join(''):`<div class="none"><h2>${O.length?'Nenhum pedido aqui':'Nenhum pedido ainda'}</h2><p>${O.length?'Mude a busca ou o filtro.':'Ao criar um pedido, você vê na hora se há material suficiente e quanto cobrar.'}</p></div>`;
+ $('mats').innerHTML=M.length?M.map(m=>{const h=hand(m),fr=free(m),i=esc(m.id);return `<div class="m"><div><h3><i class="dot" style="background:${col(m.color)}"></i>${esc(m.name)}</h3><p class="s">${brl(m.kg)} por kg</p></div><div><span class="n">${gr(h)}</span><span class="s">no estoque</span></div><div><span class="n">${gr(h-fr)}</span><span class="s">reservado</span></div><div><span class="n ${fr<m.min?'bad':''}">${gr(fr)}</span><span class="s">${fr<m.min?`livre, mínimo ${gr(m.min)}`:'livre'}</span></div><div class="row"><button data-a="buy" data-i="${i}">Lançar compra</button><button class="q" data-a="mat" data-i="${i}">Editar</button></div></div>`}).join(''):`<div class="none"><h2>Estoque vazio</h2><p>Use “Novo material” para cadastrar o primeiro carretel.</p></div>`;
+ $('parts').innerHTML=P.length?P.map(x=>{const c=calc(partOrder(x,1)),i=esc(x.id);return `<div class="m"><div><h3>${esc(x.name)}</h3><p class="s">${x.pub?'No site':'Fora do site'}</p><p class="s">${x.lines.map(l=>esc(mat(l.m)?.name||l.n)+' '+gr(l.g/x.y)).join(', ')}</p></div><div><span class="n">${dur(x.h/x.y)}</span><span class="s">por peça</span></div><div><span class="n">${brl(c.price)}</span><span class="s">preço</span></div><div><span class="n ${c.profit<0?'bad':''}">${brl(c.profit)}</span><span class="s">lucro</span></div><div class="row"><button data-a="sell" data-i="${i}">Criar pedido</button><button class="q" data-a="part" data-i="${i}">Editar</button></div></div>`}).join(''):`<div class="none"><h2>Nenhuma peça no catálogo</h2><p>Cadastre o que você vende sempre. Dá para ler o tempo e as gramas do arquivo fatiado no Bambu Studio.</p></div>`;
+ $('newO').disabled=$('newM').disabled=$('newP').disabled=!ready();
+ $('cfgNote').textContent=C?'O preço sugerido soma estes custos e aplica o acréscimo. 100% de acréscimo dobra o custo.':'Estes valores são só exemplos. Troque pelos seus antes de usar o preço sugerido.';
+ if(f&&document.activeElement?.id!==f)$(f)?.focus({preventScroll:true});
+}
+function cfgFill(){const c={...DEF,...C};$('cfgF').innerHTML=CF.map(([k,l])=>`<label>${l}<input id="c-${k}" inputmode="decimal" value="${inp(c[k])}"></label>`).join('')}
+let cfgDirty=false;$('cfg').oninput=()=>cfgDirty=true;
+$('cfg').onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(CF.map(c=>[c[0],num($('c-'+c[0]).value)]));if(await save(()=>db.doc('config/custos').set(v))){cfgDirty=false;toast('Custos salvos.')}};
+
+let jDirty=false;const JK=['nome','frase','whats'];$('lj').oninput=()=>jDirty=true;$('sair').onclick=()=>db?.sair().catch(()=>toast('Não foi possível sair agora.'));
+$('lj').onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(JK.map(k=>[k,$('j-'+k).value.trim()]));if(await save(()=>db.doc('config/loja').set(v))){jDirty=false;toast('Dados da loja salvos.')}};
+const D=$('dlg');D.onclose=()=>cur=null;
+const val=i=>$(i).value,head=t=>`<h2 id="dt">${t}</h2>`,foot=(x='')=>`<div class="row" style="margin-top:18px"><button class="p" id="ok">Salvar</button><button type="button" id="no">Cancelar</button>${x}</div>`;
+function show(kind,id,html,fn){D.innerHTML=`<form id="df">${html}</form>`;cur={kind,id};$('no').onclick=()=>D.close();$('df').onsubmit=async e=>{e.preventDefault();$('ok').disabled=true;const r=await fn();if($('ok'))$('ok').disabled=false;if(r)D.close()};if(!D.open)D.showModal()}
+function openMat(id,v){const m=mat(id);v??={name:m?.name||'',color:col(m?.color||'#2433d1'),g:m?inp(Math.round(hand(m))):'1000',kg:m?inp(r2(m.kg)):'',min:m?inp(m.min):'200'};
+ const g0=m?inp(Math.round(hand(m))):null;
+ show('mat',id,head(m?'Editar material':'Novo material')+`<div class="g"><label class="full">Nome<input id="f-name" required maxlength="80" placeholder="PLA preto, marca" value="${esc(v.name)}"></label><label>Cor<input id="f-color" type="color" value="${esc(v.color)}"></label><label>Quantidade agora (g)<input id="f-g" required inputmode="decimal" value="${esc(v.g)}"></label><label>Preço por kg (R$)<input id="f-kg" required inputmode="decimal" placeholder="110,00" value="${esc(v.kg)}"></label><label>Avisar abaixo de (g)<input id="f-min" inputmode="decimal" value="${esc(v.min)}"></label></div><p class="s" style="margin-top:12px">Informe só o peso do filamento, sem o carretel vazio.</p>`+foot(m?'<button type="button" class="q" id="rm">Excluir</button>':''),async()=>{
+  const g=val('f-g'),b={name:val('f-name').trim(),color:val('f-color'),kg:num(val('f-kg')),min:num(val('f-min')),inG:m&&g===g0?mat(id).inG:num(g)+(m?sumBy(id,USED):0)};
+  if(!b.name||!b.kg){toast('Preencha o nome e o preço por kg.');return}
+  return save(()=>(id?db.doc('materiais/'+id):db.collection('materiais').doc()).set(b))});
+ if(m)$('rm').onclick=async()=>{if([...O,...P].some(o=>o.lines.some(l=>l.m===id)))return toast('Este material está em pedidos ou peças e não pode ser excluído.');if(await confirmar(`Excluir ${m.name}?`,'Excluir material')&&await save(()=>db.doc('materiais/'+id).delete()))D.close()}}
+function openBuy(id,v={g:'1000',pr:''}){const m=mat(id);if(!m)return;show('buy',id,head('Lançar compra')+`<p style="margin-bottom:14px">${esc(m.name)}</p><div class="g"><label>Quantidade comprada (g)<input id="f-g" required inputmode="decimal" value="${esc(v.g)}"></label><label>Valor total pago (R$)<input id="f-pr" required inputmode="decimal" value="${esc(v.pr)}"></label></div><p class="s" style="margin-top:12px">O preço por kg vira a média entre o que você tem e o que comprou.</p>`+foot(),async()=>{const g=num(val('f-g')),pr=num(val('f-pr')),n=mat(id),h=Math.max(0,hand(n));if(!g||!pr){toast('Preencha a quantidade e o valor pago.');return}return save(()=>db.doc('materiais/'+id).update({inG:n.inG+g,kg:(h/1000*n.kg+pr)/((h+g)/1000)}))})}
+const dur=h=>{const m=Math.round(h*60);return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+m%60+' min':'')};
+const partOrder=(x,q)=>({qty:q,h:x.h/x.y,min:x.min*q,extra:x.extra*q,markup:(C||DEF).markup,manual:x.manual==null?null:r2(x.manual*q),lines:x.lines.map(l=>({m:l.m,g:l.g/x.y,n:l.n,kg:mat(l.m)?.kg||0})),p:{...DEF,...C}});
+const FILE='<label class="full">Arquivo fatiado do Bambu Studio (.gcode.3mf)<input type="file" id="f-file" accept=".3mf"></label><p class="s full" id="fileT">O tempo e as gramas são lidos do arquivo. Ele não é enviado nem guardado.</p>';
+const line=(l,id,ph)=>`<div class="ln"><select aria-label="Material">${M.map(m=>`<option value="${esc(m.id)}" ${m.id===l.m?'selected':''}>${esc(m.name)} (${gr(free(m,id))} livres)</option>`).join('')}</select><input inputmode="decimal" aria-label="${ph}" placeholder="gramas" value="${esc(l.g)}"><button type="button" class="x" aria-label="Remover material">×</button></div>`;
+const readL=()=>[...D.querySelectorAll('.ln')].map(e=>({m:e.querySelector('select').value,g:e.querySelector('input').value}));
+const goodL=a=>a.filter(l=>num(l.g)>0&&mat(l.m)).map(l=>({m:l.m,g:num(l.g),n:mat(l.m).name}));
+const rgb=c=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)||0);
+const match=f=>{const c=rgb(col(f.color.slice(0,7))),d=m=>rgb(col(m.color)).reduce((s,v,i)=>s+(v-c[i])**2,0),t=M.filter(m=>f.type&&m.name.toLowerCase().includes(f.type.toLowerCase()));return[...(t.length?t:M)].sort((a,b)=>d(a)-d(b))[0].id};
+async function unzip(buf,name){const v=new DataView(buf),u=new Uint8Array(buf);let e=u.length-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)return null;let o=v.getUint32(e+16,true);for(let n=v.getUint16(e+10,true);n--;){const nl=v.getUint16(o+28,true);if(new TextDecoder().decode(u.subarray(o+46,o+46+nl)).toLowerCase()===name){const l=v.getUint32(o+42,true),a=l+30+v.getUint16(l+26,true)+v.getUint16(l+28,true),raw=u.subarray(a,a+v.getUint32(o+20,true));if(!v.getUint16(o+10,true))return new TextDecoder().decode(raw);return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()}o+=46+nl+v.getUint16(o+30,true)+v.getUint16(o+32,true)}return null}
+async function read3mf(f){const x=await unzip(await f.arrayBuffer(),'metadata/slice_info.config');if(!x)return null;const d=new DOMParser().parseFromString(x,'text/xml'),pl=[...d.querySelectorAll('plate')],md=(p,k)=>+([...p.children].find(e=>e.tagName==='metadata'&&e.getAttribute('key')===k)?.getAttribute('value'))||0;const sec=pl.reduce((s,p)=>s+md(p,'prediction'),0);if(!sec)return null;const by={};pl.forEach(p=>{const fs=[...p.querySelectorAll('filament')];(fs.length?fs:[null]).forEach(e=>{const w=e?+e.getAttribute('used_g')||0:md(p,'weight');if(!w)return;const id=match({type:e?.getAttribute('type')||'',color:e?.getAttribute('color')||''});by[id]=(by[id]||0)+w})});return{h:sec/3600,plates:pl.length,lines:Object.entries(by).map(([m,g])=>({m,g}))}}
+function wireFile(apply){$('f-file').onchange=async e=>{const f=e.target.files[0];if(!f)return;let x=null;try{x=await read3mf(f)}catch{}if(!$('fileT'))return;if(!x){$('fileT').textContent='Este arquivo não tem tempo de impressão. No Bambu Studio, fatie e use “Exportar arquivo fatiado da placa”.';$('fileT').className='full bad';return}apply(x);$('fileT').className='s full';$('fileT').textContent=`Lido: ${dur(x.h)} e ${gr(x.lines.reduce((s,l)=>s+l.g,0))}${x.plates>1?`, somando ${x.plates} placas`:''}. Confira se os materiais escolhidos estão certos.`}}
+const wireL=(id,ph,up)=>{$('add').onclick=()=>{$('lns').insertAdjacentHTML('beforeend',line({m:M[0].id,g:''},id,ph));up()};$('lns').onclick=e=>{if(e.target.closest('.x')&&D.querySelectorAll('.ln').length>1){e.target.closest('.ln').remove();up()}}};
+const encolher=async f=>{const i=await createImageBitmap(f),k=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);return new Promise((r,n)=>c.toBlob(b=>b?r(b):n(),'image/jpeg',.82))};
+const PK=['desc','name','y','h','min','extra','manual'],readP=()=>({...Object.fromEntries(PK.map(k=>[k,val('f-'+k)])),pub:$('f-pub').checked,lines:readL()});
+const buildP=v=>({desc:v.desc.trim(),pub:v.pub,name:v.name.trim(),y:Math.max(1,Math.round(num(v.y))),h:num(v.h),min:num(v.min),extra:num(v.extra),manual:v.manual.trim()?num(v.manual):null,lines:goodL(v.lines)});
+function openPart(id,v){if(!M.length){toast('Cadastre um material primeiro.');return openMat()}
+ const x=P.find(p=>p.id===id);v??=x?{desc:x.desc||'',pub:!!x.pub,name:x.name,y:inp(x.y),h:inp(x.h),min:inp(x.min),extra:inp(x.extra),manual:inp(x.manual),lines:x.lines.map(l=>({m:l.m,g:inp(l.g)}))}:{desc:'',pub:true,name:'',y:'1',h:'',min:'',extra:'',manual:'',lines:[{m:M[0].id,g:''}]};
+ const T=(k,l,a='inputmode="decimal"',c='')=>`<label class="${c}">${l}<input id="f-${k}" value="${esc(v[k])}" ${a}></label>`,ph='Gramas por impressão';
+ show('part',id,head(x?'Editar peça':'Nova peça')+`<div class="g">${T('name','Nome da peça','required maxlength="120"','full')}${FILE}${T('y','Peças que saem por impressão','inputmode="numeric"')}${T('h','Horas da impressão')}</div><h3 style="margin-top:20px">Material da impressão, em gramas</h3><div id="lns">${v.lines.map(l=>line(l,null,ph)).join('')}</div><button type="button" class="q" id="add" style="margin-left:-8px">Adicionar material</button><div class="g g3" style="margin-top:12px">${T('min','Seu trabalho por peça (min)')}${T('extra','Outros gastos por peça (R$)')}${T('manual','Preço fixo por peça (R$)','inputmode="decimal" placeholder="Usar o sugerido"')}</div><h3 style="margin-top:20px">No site</h3><div class="g" style="margin-top:8px"><label class="full" style="display:flex;gap:10px;align-items:center;min-height:44px"><input id="f-pub" type="checkbox" ${v.pub?'checked':''} style="width:22px;min-height:22px;margin:0"> Mostrar esta peça para os clientes</label><label class="full">Descrição<textarea id="f-desc" rows="2" maxlength="600">${esc(v.desc)}</textarea></label><label class="full">${x?.foto?'Trocar foto':'Foto'}<input type="file" id="f-foto" accept="image/*"></label></div><div class="sum" id="sum" aria-live="polite"></div>`+foot(x?'<button type="button" class="q" id="rm">Excluir</button>':''),async()=>{const b=buildP(readP());if(!b.name||!b.h||!b.lines.length){toast('Informe o nome, as horas e as gramas.');return}const f=$('f-foto').files[0];let bl=null;if(f)try{bl=await encolher(f)}catch{toast('Não consegui abrir esta foto. Use JPG ou PNG.');return}return save(async()=>{const ref=id?db.doc('pecas/'+id):db.collection('pecas').doc();b.foto=P.find(p=>p.id===id)?.foto||null;if(bl){await db.foto(ref.id,bl);b.foto=Date.now()}await ref.set(b)})});
+ const up=()=>{const c=calc(partOrder(buildP(readP()),1));$('sum').innerHTML=`<div><span>Custo por peça</span><span>${brl(c.cost)}</span></div><div class="t"><span>Preço por peça</span><span>${brl(c.price)}</span></div><div><span></span><span class="${c.profit<0?'bad':''}">${c.profit<0?'Prejuízo':'Lucro'} ${brl(Math.abs(c.profit))}</span></div>`};
+ $('df').oninput=up;wireL(null,ph,up);wireFile(d=>{$('f-h').value=inp(d.h);$('lns').innerHTML=d.lines.map(l=>line({m:l.m,g:inp(l.g)},null,ph)).join('');up()});
+ if(x)$('rm').onclick=async()=>{if(await confirmar(`Excluir ${x.name} do catálogo? Os pedidos já feitos continuam iguais.`,'Excluir peça')&&await save(()=>db.doc('pecas/'+id).delete()))D.close()};up()}
+const orderVals=o=>({piece:o?.piece&&P.some(p=>p.id===o.piece)?o.piece:'',item:o?.item||'',client:o?.client||'',qty:inp(o?.qty??1),h:inp(o?.h??''),min:inp(o?.min??''),extra:inp(o?.extra??''),markup:inp(o?.markup??(C||DEF).markup??100),manual:inp(o?.manual),due:o?.due||'',obs:o?.obs||'',lines:o?.lines.length?o.lines.map(l=>({m:l.m,g:inp(l.g)})):[{m:M[0].id,g:''}]});
+const readV=()=>({...Object.fromEntries(['piece','item','client','qty','h','min','extra','markup','manual','due','obs'].map(k=>[k,val('f-'+k)])),lines:readL()});
+function build(id,v){const old=O.find(o=>o.id===id),q=Math.max(1,Math.round(num(v.qty)));return{id,piece:v.piece||'',item:v.item.trim(),client:v.client.trim(),qty:q,h:num(v.h),min:num(v.min),extra:num(v.extra),markup:num(v.markup),manual:v.manual.trim()?num(v.manual):null,due:v.due,obs:v.obs.trim(),lines:goodL(v.lines).map(l=>({...l,kg:old?.lines.find(x=>x.m===l.m)?.kg??mat(l.m).kg})),p:old?.p||{...DEF,...C},status:old?.status||'orcamento',at:old?.at||Date.now(),doneAt:old?.doneAt||null,...(old?.site?{site:true,contact:old.contact,code:old.code,unit:old.unit??null}:{})}}
+function openOrder(id,v){if(!M.length){toast('Cadastre um material primeiro.');return openMat()}
+ v??=orderVals(O.find(o=>o.id===id));
+ const T=(k,l,x='',c='')=>`<label class="${c}">${l}<input id="f-${k}" value="${esc(v[k])}" ${x}></label>`,N='inputmode="decimal"';
+ const ph='Gramas por peça';
+ show('order',id,head(id?'Editar pedido':'Novo pedido')+`<div class="g"><label class="full">Tipo de pedido<select id="f-piece"><option value="">Sob medida, preencher à mão</option>${P.map(p=>`<option value="${esc(p.id)}" ${p.id===v.piece?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>${T('item','Peça','required maxlength="120"')}${T('client','Cliente','maxlength="120"')}</div><div class="g g3" style="margin-top:14px">${T('qty','Quantidade','inputmode="numeric"')}${T('h','Horas por peça',N)}${T('due','Entrega','type="date"')}</div><div class="g" id="fileB" style="margin-top:14px">${FILE}</div><h3 style="margin-top:20px">Material por peça, em gramas</h3><div id="lns">${v.lines.map(l=>line(l,id,ph)).join('')}</div><button type="button" class="q" id="add" style="margin-left:-8px">Adicionar material</button><div class="g g3" style="margin-top:12px">${T('min','Seu trabalho total (min)',N)}${T('extra','Outros gastos (R$)',N)}${T('markup','Acréscimo (%)',N)}</div><div class="sum" id="sum" aria-live="polite"></div><div class="g">${T('manual','Cobrar outro valor (R$)',N+' placeholder="Usar o sugerido"','full')}<label class="full">Observações<textarea id="f-obs" rows="2" maxlength="1000">${esc(v.obs)}</textarea></label></div>`+foot(),async()=>{
+  const o=build(id,readV());if(!o.item||!o.lines.length){toast('Informe a peça e as gramas de pelo menos um material.');return}
+  const s=short(o);if(s.length&&!['novo','orcamento','cancelado'].includes(o.status)&&!await confirmar(`Falta ${missTxt(s)}. Salvar mesmo assim?`,'Salvar pedido'))return;
+  delete o.id;return save(()=>(id?db.doc('pedidos/'+id):db.collection('pedidos').doc()).set(o))});
+ const up=()=>{const o=build(id,readV()),c=calc(o),s=short(o),z=(l,n)=>`<div><span>${l}</span><span>${brl(n)}</span></div>`;$('sum').innerHTML=z('Material',c.mt)+z('Energia',c.en)+z('Desgaste da impressora',c.we)+z('Trabalho',c.la)+z('Outros gastos',o.extra)+`<div><b>Custo</b><b>${brl(c.cost)}</b></div><div class="t"><span>${o.manual==null?'Preço sugerido':'Preço'}</span><span>${brl(c.price)}</span></div><div><span>${o.qty>1?brl(c.price/o.qty)+' por peça':''}</span><span class="${c.profit<0?'bad':''}">${c.profit<0?'Prejuízo':'Lucro'} ${brl(Math.abs(c.profit))}</span></div>`+(o.lines.length?`<p style="margin-top:10px" class="${s.length?'bad':''}">${s.length?'Falta '+esc(missTxt(s)):'Há material suficiente'}${o.p.loss?`, já contando ${inp(o.p.loss)}% de perda`:''}.</p>`:'')};
+ const locked=O.find(o=>o.id===id),up0=()=>locked?.unit!=null&&locked.piece===val('f-piece')?locked.unit:null;
+ const F={min:x=>x.min,extra:x=>x.extra,manual:x=>x.manual},piece=()=>P.find(p=>p.id===val('f-piece')),qn=()=>Math.max(1,Math.round(num(val('f-qty'))));
+ let auto={};const scale=all=>{const x=piece();if(!x)return;const o=partOrder(x,qn());if(up0()!=null)o.manual=r2(up0()*qn());for(const k in F){const n=inp(o[k]);if(all||$('f-'+k).value===auto[k])$('f-'+k).value=n;auto[k]=n}};
+ if(piece()){const o=partOrder(piece(),qn());if(up0()!=null)o.manual=r2(up0()*qn());for(const k in F)auto[k]=inp(o[k])}
+ const file=()=>$('fileB').hidden=!!piece();file();
+ $('f-piece').onchange=()=>{const x=piece();file();if(x){$('f-item').value=x.name;$('f-h').value=inp(x.h/x.y);$('lns').innerHTML=x.lines.map(l=>line({m:l.m,g:inp(l.g/x.y)},id,ph)).join('');scale(true)}else{for(const k of ['item','h','min','extra','manual'])$('f-'+k).value='';$('lns').innerHTML=line({m:M[0].id,g:''},id,ph)}up()};
+ $('df').oninput=e=>{if(e.target.id==='f-qty')scale();up()};wireL(id,ph,up);
+ $('fileT').textContent='Preencha a quantidade antes. O arquivo deve conter todas as peças do pedido: o sistema divide o tempo e as gramas entre elas.';
+ wireFile(d=>{$('f-h').value=inp(d.h/qn());$('lns').innerHTML=d.lines.map(l=>line({m:l.m,g:inp(l.g/qn())},id,ph)).join('');up();toast('Tempo e gramas divididos pela quantidade do pedido.')});up()}
+
+$('newO').onclick=()=>openOrder();$('newM').onclick=()=>openMat();$('newP').onclick=()=>openPart();
+$('fs').innerHTML='<option value="ativos">Não concluídos</option><option value="todos">Todos</option>'+Object.entries(ST).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+$('q').oninput=$('fs').onchange=()=>render();
+document.addEventListener('change',async e=>{const id=e.target.dataset?.st;if(!id)return;const o=O.find(x=>x.id===id),n=e.target.value;if(!o)return;
+ if(!o.lines.length&&['aprovado',...USED].includes(n)){toast('Preencha o orçamento desta peça antes de mudar o status.');return render()}
+ const s=['aprovado',...USED].includes(n)&&['novo','orcamento','aprovado','cancelado'].includes(o.status)?short(o):[];
+ if(s.length&&!await confirmar(`Falta ${missTxt(s)}. Mudar para ${ST[n]} mesmo assim?`,'Mudar status'))return render();
+ if(await save(()=>db.doc('pedidos/'+id).update({status:n,doneAt:n==='entregue'?Date.now():null})))toast(n==='aprovado'?'Material reservado.':USED.includes(n)&&!USED.includes(o.status)?'Material baixado do estoque.':USED.includes(o.status)&&!USED.includes(n)?'O material voltou ao estoque. Se parte já foi gasta, corrija a quantidade em Estoque.':'Status atualizado.');render()});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b)return;const i=b.dataset.i,o=O.find(x=>x.id===i),a=b.dataset.a;
+ if(a==='mat')openMat(i);if(a==='buy')openBuy(i);if(a==='part')openPart(i);if(a==='sell'){const x=P.find(p=>p.id===i),o=partOrder(x,1);openOrder(null,orderVals({...o,piece:i,item:x.name}))}if(a==='edit')openOrder(i);if(a==='dup')openOrder(null,{...orderVals(o),due:''});
+ if(a==='copy'){const t=`Orçamento: ${o.qty} × ${o.item}\nMaterial: ${o.lines.map(l=>mat(l.m)?.name||l.n).join(', ')}\nValor: ${brl(calc(o).price)}${o.due?'\nEntrega: '+o.due.split('-').reverse().join('/'):''}`;try{await navigator.clipboard.writeText(t);toast('Orçamento copiado. Cole na conversa com o cliente.')}catch{toast('O navegador não deixou copiar.')}}
+ if(a==='del'&&await confirmar(`Excluir o pedido “${o.item}”?${USED.includes(o.status)?' O material usado volta a contar no estoque.':''}`,'Excluir pedido')&&await save(()=>db.doc('pedidos/'+i).delete()))toast('Pedido excluído.')});
+const route=()=>{const h=['pedidos','pecas','estoque','custos','site'].includes(location.hash.slice(1))?location.hash.slice(1):'pedidos';for(const k of ['pedidos','pecas','estoque','custos','site'])$('v-'+k).hidden=k!==h;document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+h?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'))};
+addEventListener('hashchange',route);route();cfgFill();render();
+
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({cfg:cfgDirty?CF.map(c=>val('c-'+c[0])):null,q:val('q'),fs:val('fs'),d:cur&&{...cur,v:cur.kind==='order'?readV():cur.kind==='part'?readP():cur.kind==='mat'?Object.fromEntries(['name','color','g','kg','min'].map(k=>[k,val('f-'+k)])):{g:val('f-g'),pr:val('f-pr')}}}));
+const start=d=>{boot=d||{};if(boot.q)$('q').value=boot.q;if(boot.fs)$('fs').value=boot.fs;if(boot.cfg){boot.cfg.forEach((v,i)=>$('c-'+CF[i][0]).value=v);cfgDirty=true}resume()};
+function resume(){if(!boot?.d||!ready())return;const d=boot.d;boot.d=null;if(d.kind==='order')openOrder(d.id,d.v);else if(d.kind==='part')openPart(d.id,d.v);else if(d.kind==='mat')openMat(d.id,d.v);else openBuy(d.id,d.v)}
+if(hot?.ready)hot.ready(start);else start(hot?.data);
+(async()=>{
+ const slow=setTimeout(()=>note('Os dados estão demorando para carregar. Continuo tentando.'),10000);
+ try{db=await window.claude?.use?.('db')}catch{}
+ if(!db){clearTimeout(slow);return note('Não foi possível abrir os dados. Entre na sua conta do Claude e abra esta página de novo.')}
+ const err=()=>{clearTimeout(slow);ro=true;render();note('A conexão com os dados foi perdida. Abra a página de novo para continuar.')};
+ const got=(k,s)=>{if(!s.metadata?.fromCache)live[k]=true;if(ready()){clearTimeout(slow);note('')}render();resume()};
+ db.collection('materiais').onSnapshot(s=>{M=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.name.localeCompare(b.name));got('m',s)},err);
+ db.collection('pecas').onSnapshot(s=>{P=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>a.name.localeCompare(b.name));got('p',s)},err);
+ db.collection('pedidos').onSnapshot(s=>{O=s.docs.map(d=>({...d.data(),id:d.id}));got('o',s)},err);
+ db.doc('config/loja').onSnapshot(s=>{J=s.exists?s.data():{};if(!jDirty)JK.forEach(k=>$('j-'+k).value=J[k]||'')},err);
+ db.doc('config/custos').onSnapshot(s=>{C=s.exists?s.data():null;if(!cfgDirty)cfgFill();got('c',s)},err);
+})();
+}
+</script></body></html>

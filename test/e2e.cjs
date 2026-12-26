@@ -1,0 +1,42 @@
+// Precisa do "npm run dev" rodando com um banco vazio e ADMIN_PASSWORD=senha-de-teste-local em .dev.vars
+const { chromium } = require('playwright'), assert = require('assert'), U = process.env.URL_LOJA || 'http://localhost:8787', T = process.env.TELAS;
+(async () => {
+  const b = await chromium.launch(), dono = await b.newContext({ viewport: { width: 1000, height: 850 } }), p = await dono.newPage(), c = await (await b.newContext({ viewport: { width: 1000, height: 850 } })).newPage();
+  for (const x of [p, c]) x.on('pageerror', e => { console.log('ERRO', e.message); process.exitCode = 1; });
+  const post = (d, h = { 'Content-Type': 'application/json' }) => fetch(U + '/api/pedidos', { method: 'POST', headers: h, body: JSON.stringify(d) });
+  const foto = (x, n) => T && x.screenshot({ path: `${T}/${n}.png` });
+  assert.equal((await fetch(U + '/api/admin/docs')).status, 401);
+  assert.equal((await fetch(U + '/api/admin/docs', { headers: { Cookie: 'sessao=9999999999999.' + 'a'.repeat(64) } })).status, 401);
+  assert.equal((await fetch(U + '/api/admin/doc/pecas/x', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
+  await p.goto(U + '/admin/', { waitUntil: 'domcontentloaded' });
+  await p.fill('#l-s', 'errada'); await p.click('text=Entrar >> nth=-1'); await p.waitForFunction(() => document.querySelector('#l-e').textContent);
+  await p.fill('#l-s', 'senha-de-teste-local'); await p.click('text=Entrar >> nth=-1');
+  await p.waitForFunction(() => document.querySelector('#note').hidden);
+  await p.click('#newM'); await p.fill('#f-name', 'PLA preto'); await p.fill('#f-g', '1.000'); await p.fill('#f-kg', '100'); await p.click('#ok'); await p.waitForFunction(() => !document.querySelector('#dlg').open);
+  await p.click('nav a[href="#pecas"]');
+  const peca = async (n, pub, png) => { await p.click('#newP'); await p.fill('#f-name', n); await p.fill('#f-h', '2'); await p.fill('.ln input', '100'); await p.fill('#f-desc', 'Descrição <b>teste</b>'); if (!pub) await p.uncheck('#f-pub'); if (png) await p.setInputFiles('#f-foto', { name: 'a.png', mimeType: 'image/png', buffer: await p.screenshot() }); await p.click('#ok'); await p.waitForFunction(() => !document.querySelector('#dlg').open); };
+  await peca('Vaso', true, true); await peca('Segredo', false); await peca('Suporte', true);
+  await p.click('nav a[href="#site"]'); await p.fill('#j-nome', 'Loja Teste'); await p.fill('#j-whats', '(11) 95555-0100'); await p.click('text=Salvar dados'); await p.waitForTimeout(400);
+  const loja = await (await fetch(U + '/api/loja')).json();
+  assert.deepEqual(loja.pecas.map(x => x.nome).sort(), ['Suporte', 'Vaso']); assert(!/"(kg|inG|cost|lines)"/.test(JSON.stringify(loja)));
+  const vaso = loja.pecas.find(x => x.nome === 'Vaso'); assert.equal(vaso.preco, 27.46); // (10,50 + 0,228 + 3) × 2
+  assert.equal((await fetch(U + `/foto/${vaso.id}`)).headers.get('content-type'), 'image/jpeg');
+  const ok = { nome: 'A', whats: '11955550100', itens: [{ id: vaso.id, qtd: 1, preco: vaso.preco }] };
+  for (const [d, st] of [[{ ...ok, whats: '1' }, 400], [{ ...ok, itens: [{ ...ok.itens[0], preco: 1 }] }, 409], [{ ...ok, itens: [{ ...ok.itens[0], qtd: -5 }] }, 400], [{ ...ok, itens: [{ id: '__proto__', qtd: 1, preco: 1 }] }, 409], [{ ...ok, itens: [] }, 400]]) assert.equal((await post(d)).status, st);
+  assert.equal((await post(ok, {})).status, 415);
+  await c.goto(U, { waitUntil: 'domcontentloaded' }); await c.waitForSelector('.pc'); await foto(c, 0);
+  await c.click(`[data-add="${vaso.id}"]`); await c.fill('[data-q]', '3'); await c.click('#fechar');
+  await c.fill('#md', 'Engrenagem de 5 cm <img src=x>'); await c.click('#fm button'); await c.fill('#nm', 'Cliente Teste'); await c.fill('#wa', '(11) 95555-0100'); await foto(c, 1);
+  await c.click('#env'); await c.waitForSelector('#ok'); assert(/código/.test(await c.innerText('#corpo')));
+  await p.click('nav a[href="#pedidos"]'); await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForSelector('.o'); await foto(p, 2);
+  assert.equal(await p.locator('.o').count(), 2); assert(/^\(2\)/.test(await p.title()));
+  const v = p.locator('.o', { hasText: 'Vaso' }); assert(/82,38/.test(await v.innerText()));
+  await v.locator('[data-a=edit]').click(); assert.equal(await p.inputValue('#f-qty'), '3'); await p.fill('#f-qty', '2'); assert.equal(await p.inputValue('#f-manual'), '54,92'); await p.click('#ok'); await p.waitForFunction(() => !document.querySelector('#dlg').open);
+  assert(/WhatsApp/.test(await v.innerText()));
+  await v.locator('select').selectOption('imprimindo'); await p.waitForFunction(() => /790 g/.test(document.querySelector('#shelf').textContent));
+  const m = p.locator('.o', { hasText: 'sob medida' }); await m.locator('select').selectOption('aprovado'); await p.waitForTimeout(200); assert.equal(await m.locator('select').inputValue(), 'novo');
+  await c.setViewportSize({ width: 375, height: 850 }); await c.reload({ waitUntil: 'domcontentloaded' }); await c.waitForSelector('.pc'); await foto(c, 3);
+  assert.equal(await c.evaluate(() => document.documentElement.scrollWidth), 375);
+  let u; for (let i = 0; i < 14; i++) u = (await post(ok)).status; assert.equal(u, 429);
+  console.log('Tudo certo'); await b.close();
+})().catch(e => { console.error(e); process.exit(1); });

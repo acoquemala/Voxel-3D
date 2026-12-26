@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Impressão 3D sob encomenda</title>
+<meta name="description" content="Peças impressas em 3D: escolha no catálogo ou peça sob medida.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/loja.css"></head><body>
+<header class="hero"><div class="w top"><b id="nome">Impressão 3D</b><button id="abrir">Carrinho (<span id="n">0</span>)</button></div>
+<div class="w cena"><div><h1 id="frase">Impressão 3D sob encomenda</h1><p>Escolha uma peça do catálogo ou conte o que você precisa. O pedido chega na hora para nós.</p><div class="row"><a class="b p" href="#catalogo">Ver peças</a><a class="b" href="#medida">Pedir sob medida</a></div></div>
+<svg viewBox="0 0 520 400" role="img" aria-label="Impressora 3D fazendo um vaso">
+<defs><clipPath id="vz"><path d="M218 296C176 262 178 214 214 188C226 178 226 168 220 156H300C294 168 294 178 306 188C342 214 344 262 302 296Z"/></clipPath><linearGradient id="g" x2="1"><stop stop-color="#5b69f5"/><stop offset="1" stop-color="#2433d1"/></linearGradient></defs>
+<path d="M40 372H480L500 392H20Z" fill="#b8513d" opacity=".5"/><rect x="60" y="22" width="400" height="350" rx="22" fill="#35262c"/><rect x="86" y="50" width="348" height="282" rx="10" fill="#4d3a41"/><path d="M86 60a10 10 0 0 1 10-10H250L130 332H96a10 10 0 0 1-10-10Z" fill="#fff" opacity=".05"/>
+<rect x="126" y="298" width="268" height="12" rx="4" fill="#ffc9a8"/><rect x="150" y="310" width="220" height="8" fill="#23141a"/>
+<g clip-path="url(#vz)"><rect x="170" y="150" width="180" height="150" fill="url(#g)"/><path d="M290 150H350V300H272Q318 236 290 150Z" fill="#17208f" opacity=".5"/><g stroke="#fff" stroke-opacity=".2">
+<path d="M170 164H350M170 172H350M170 180H350M170 188H350M170 196H350M170 204H350M170 212H350M170 220H350M170 228H350M170 236H350M170 244H350M170 252H350M170 260H350M170 268H350M170 276H350M170 284H350M170 292H350"/></g></g>
+<rect x="86" y="92" width="348" height="10" fill="#8a747b"/><rect x="258" y="76" width="66" height="50" rx="7" fill="#fbeeea"/><rect x="258" y="112" width="66" height="14" rx="5" fill="#d9c2bc"/><path d="M280 126H302L294 152H288Z" fill="#ffc9a8"/><circle cx="291" cy="95" r="8" fill="#ff9780"/>
+<rect x="196" y="345" width="128" height="14" rx="7" fill="#23141a"/><rect x="196" y="345" width="88" height="14" rx="7" fill="#ff9780"/></svg></div></header>
+<main><section id="catalogo" class="w"><h2>Peças</h2><div id="pecas" class="grade"><p>Carregando peças…</p></div></section>
+<section id="medida" class="faixa"><div class="w duas"><div><h2>Precisa de algo sob medida?</h2><p>Conte o que é, o tamanho aproximado, a cor e quantas unidades. Se tiver um modelo ou foto na internet, cole o link. Você recebe o orçamento pelo WhatsApp.</p></div><form id="fm"><label>O que você precisa<textarea id="md" rows="5" maxlength="2000" required></textarea></label><button class="p">Continuar</button></form></div></section></main>
+<footer class="w"><b id="nome2">Impressão 3D</b><a id="zap" hidden target="_blank" rel="noopener">Falar no WhatsApp</a></footer>
+<dialog id="car" aria-labelledby="ct"><div class="row sp"><h2 id="ct">Seu pedido</h2><button id="fechar">Fechar</button></div><div id="corpo"></div>
+<form id="fp"><label>Seu nome<input id="nm" autocomplete="name" maxlength="120" required></label><label>WhatsApp com DDD<input id="wa" type="tel" autocomplete="tel-national" maxlength="20" required></label><label>Observações (opcional)<textarea id="ob" rows="2" maxlength="1000"></textarea></label><input id="hp" name="site" tabindex="-1" autocomplete="off" aria-hidden="true" class="hp">
+<p class="s">Seu nome e WhatsApp são usados só para tratar deste pedido. Nenhum pagamento é feito agora: prazo, entrega e pagamento são combinados pelo WhatsApp.</p><p id="er" class="bad" role="alert"></p><button class="p" id="env">Enviar pedido</button></form></dialog>
+<script src="/loja.js"></script></body></html>
