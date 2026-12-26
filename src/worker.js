@@ -162,6 +162,8 @@ async function novoPedido(req, env, ctx) {
 
 async function rota(req, env, ctx) {
   const u = new URL(req.url), k = req.method + ' ' + u.pathname;
+  // Página que não existe: leva ao painel ou à loja em vez de mostrar erro.
+  if (req.method === 'GET' && !/^\/(api|foto)\//.test(u.pathname)) return Response.redirect(u.origin + (/^\/+(adm|painel)/i.test(u.pathname) ? '/admin/' : '/'), 302);
   await schema(env.DB);
   if (k === 'GET /api/loja') return loja(env);
   if (k === 'POST /api/pedidos') return novoPedido(req, env, ctx);

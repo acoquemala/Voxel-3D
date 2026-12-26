@@ -6,6 +6,8 @@ const { chromium } = require('playwright'), assert = require('assert'), U = proc
   const post = (d, h = { 'Content-Type': 'application/json' }) => fetch(U + '/api/pedidos', { method: 'POST', headers: h, body: JSON.stringify(d) });
   const foto = (x, n) => T && x.screenshot({ path: `${T}/${n}.png` });
   assert.equal((await fetch(U + '/api/admin/docs')).status, 401);
+  for (const [x, y] of [['/Admin', '/admin/'], ['/admim/', '/admin/'], ['/admin/site', '/admin/'], ['/admin', '/admin/'], ['/nada', '/']]) { const r = await fetch(U + x); assert.equal(r.status, 200); assert.equal(new URL(r.url).pathname, y); }
+  assert.equal((await fetch(U + '/api/nada')).status, 404);
   assert.equal((await fetch(U + '/api/admin/docs', { headers: { Cookie: 'sessao=9999999999999.' + 'a'.repeat(64) } })).status, 401);
   assert.equal((await fetch(U + '/api/admin/doc/pecas/x', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
   await p.goto(U + '/admin/', { waitUntil: 'domcontentloaded' });
