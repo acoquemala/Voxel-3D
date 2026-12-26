@@ -35,10 +35,10 @@ const { chromium } = require('playwright'), assert = require('assert'), U = proc
   await p.click('nav a[href="#site"]'); await p.fill('#j-nome', 'Loja Teste'); await p.fill('#j-whats', '(11) 95555-0100'); await p.fill('#j-pixChave', '11955550100'); await p.fill('#j-pixNome', 'José Teste'); await p.fill('#j-pixCidade', 'São Paulo'); await p.click('text=Salvar dados'); await p.waitForFunction(() => /\+55/.test(document.querySelector('#toast').textContent)); await p.fill('#j-pixChave', '+55 (11) 95555-0100'); await p.click('text=Salvar dados'); await p.waitForTimeout(400);
   const loja = await (await fetch(U + '/api/loja')).json();
   assert.deepEqual(loja.pecas.map(x => x.nome).sort(), ['Copo', 'Suporte', 'Vaso']); assert(!/"(kg|inG|cost|lines)"/.test(JSON.stringify(loja)));
-  const vaso = loja.pecas.find(x => x.nome === 'Vaso'); assert.equal(vaso.preco, 27.46); // (10,50 + 0,228 + 3) × 2
+  const vaso = loja.pecas.find(x => x.nome === 'Vaso'); assert.equal(vaso.preco, 27.5); // (10,50 + 0,228 + 3) × 2 = 27,46, arredondado
   assert.equal((await fetch(U + `/foto/${vaso.id}`)).headers.get('content-type'), 'image/jpeg');
   const copo = loja.pecas.find(x => x.nome === 'Copo'), azul = copo.opcoes.find(o => o.nome === 'PLA azul');
-  assert.equal(azul.preco, 48.46); assert.equal(azul.temMaterial, false); assert.equal(copo.opcoes.length, 2); assert(!JSON.stringify(loja).includes('95555-0100') || !loja.pixChave);
+  assert.equal(azul.preco, 48.5); assert.equal(azul.temMaterial, false); assert.equal(copo.opcoes.length, 2); assert(!JSON.stringify(loja).includes('95555-0100') || !loja.pixChave);
   assert.equal((await fetch(U + '/api/admin/avisos')).status, 401);
   const chave = await p.evaluate(async () => (await (await fetch('/api/admin/avisos')).json()).chave); assert.equal(Buffer.from(chave, 'base64url').length, 65);
   assert.equal(await p.evaluate(async () => (await (await fetch('/api/admin/avisos')).json()).chave), chave);
@@ -48,11 +48,11 @@ const { chromium } = require('playwright'), assert = require('assert'), U = proc
   await c.goto(U, { waitUntil: 'domcontentloaded' }); await c.waitForSelector('.pc'); await foto(c, 0);
   await c.click(`[data-add="${vaso.id}"]`); await c.fill('[data-q]', '3'); await c.click('#fechar'); await c.selectOption(`[data-cor="${copo.id}"]`, azul.id); await c.click(`[data-add="${copo.id}"]`); await c.click('#fechar');
   await c.fill('#md', 'Engrenagem de 5 cm <img src=x>'); await c.click('#fm button'); await c.fill('#nm', 'Cliente Teste'); await c.fill('#wa', '(11) 95555-0100'); await foto(c, 1);
-  await c.click('#env'); await c.waitForSelector('#ok'); assert(/130,84/.test(await c.innerText('#corpo'))); const px = await c.inputValue('#px'); assert(px.startsWith('00020126360014br.gov.bcb.pix0114+5511955550100') && px.includes('5406130.84') && px.includes('5910JOSE TESTE6009SAO PAULO')); await foto(c, 5);
+  await c.click('#env'); await c.waitForSelector('#ok'); assert(/131,00/.test(await c.innerText('#corpo'))); const px = await c.inputValue('#px'); assert(px.startsWith('00020126360014br.gov.bcb.pix0114+5511955550100') && px.includes('5406131.00') && px.includes('5910JOSE TESTE6009SAO PAULO')); await foto(c, 5);
   await p.click('nav a[href="#pedidos"]'); await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForSelector('.o'); await foto(p, 2);
   assert.equal(await p.locator('.o').count(), 3); assert(/^\(3\)/.test(await p.title()));
-  const v = p.locator('.o', { hasText: 'Vaso' }); assert(/82,38/.test(await v.innerText()));
-  await v.locator('[data-a=edit]').click(); assert.equal(await p.inputValue('#f-qty'), '3'); await p.fill('#f-qty', '2'); assert.equal(await p.inputValue('#f-manual'), '54,92'); await p.click('#ok'); await p.waitForFunction(() => !document.querySelector('#dlg').open);
+  const v = p.locator('.o', { hasText: 'Vaso' }); assert(/82,50/.test(await v.innerText()));
+  await v.locator('[data-a=edit]').click(); assert.equal(await p.inputValue('#f-qty'), '3'); await p.fill('#f-qty', '2'); assert.equal(await p.inputValue('#f-manual'), '55'); await p.click('#ok'); await p.waitForFunction(() => !document.querySelector('#dlg').open);
   await v.locator('[data-a=pago]').click(); await p.waitForFunction(() => /Desmarcar pago/.test(document.querySelector('#orders').textContent)); assert(/PLA azul: 105 g/.test(await p.locator('.o', { hasText: 'Copo' }).innerText()));
   assert(/WhatsApp/.test(await v.innerText()));
   await v.locator('select').selectOption('imprimindo'); await p.waitForFunction(() => /790 g/.test(document.querySelector('#shelf').textContent));

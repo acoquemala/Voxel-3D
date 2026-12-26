@@ -81,7 +81,9 @@ const brl=n=>(+n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}),g
 const col=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#888888',r2=n=>Math.round(n*100)/100;
 const ST={novo:'Novo do site',orcamento:'Orçamento',aprovado:'Aprovado',imprimindo:'Imprimindo',pronto:'Pronto',entregue:'Entregue',cancelado:'Cancelado'},USED=['imprimindo','pronto','entregue'],OPEN=['aprovado','imprimindo','pronto'];
 const CF=[['kwh','Energia (R$ por kWh)',.95],['watts','Consumo médio da impressora (W)',120],['wear','Desgaste da impressora (R$ por hora)',1.5],['rate','Seu trabalho (R$ por hora)',25],['loss','Perda de material (%)',5],['markup','Acréscimo sobre o custo (%)',100]];
-const DEF=Object.fromEntries(CF.map(c=>[c[0],c[2]]));
+// bon: pedidos novos usam preço arredondado; os antigos mantêm o preço da época.
+const DEF={...Object.fromEntries(CF.map(c=>[c[0],c[2]])),bon:1};
+const bonito=n=>{const c=Math.round(n*100),r=Math.floor(c/100)*100;return(r+[0,50,90,99].find(e=>r+e>=c))/100};
 let M=[],O=[],P=[],C=null,J=null,db=null,live={},cur=null,boot=null,ro=false;
 const ready=()=>db&&live.m&&live.o&&live.c&&live.p&&!ro;
 const mat=i=>M.find(m=>m.id===i);
@@ -89,7 +91,7 @@ const need=(o,id)=>(o.lines||[]).reduce((s,l)=>s+(id&&l.m!==id?0:l.g),0)*o.qty*(
 const sumBy=(id,sts,skip)=>O.reduce((s,o)=>s+(o.id!==skip&&sts.includes(o.status)?need(o,id):0),0);
 const zap=c=>{const d=String(c).replace(/\D/g,'');return d.length<=11?'55'+d:d};
 const hand=m=>m.inG-sumBy(m.id,USED),free=(m,skip)=>m.inG-sumBy(m.id,[...USED,'aprovado'],skip);
-const calc=o=>{const k=1+o.p.loss/100,q=o.qty,mt=o.lines.reduce((s,l)=>s+l.g*q*k/1000*l.kg,0),en=o.h*q*o.p.watts/1000*o.p.kwh,we=o.h*q*o.p.wear,la=o.min/60*o.p.rate,cost=mt+en+we+la+o.extra,price=o.manual??r2(cost*(1+o.markup/100));return{mt,en,we,la,cost,price,profit:price-cost}};
+const calc=o=>{const k=1+o.p.loss/100,q=o.qty,mt=o.lines.reduce((s,l)=>s+l.g*q*k/1000*l.kg,0),en=o.h*q*o.p.watts/1000*o.p.kwh,we=o.h*q*o.p.wear,la=o.min/60*o.p.rate,cost=mt+en+we+la+o.extra,raw=cost*(1+o.markup/100),price=o.manual??(o.p.bon?r2(bonito(raw/q)*q):r2(raw));return{mt,en,we,la,cost,price,profit:price-cost}};
 const short=o=>[...new Set(o.lines.map(l=>l.m))].map(i=>{const m=mat(i);return m&&{m,miss:need(o,i)-free(m,o.id)}}).filter(x=>x&&x.miss>.5);
 const missTxt=a=>a.map(x=>gr(Math.ceil(x.miss))+' de '+x.m.name).join(' e ');
 let tt;const toast=s=>{$('toast').textContent=s;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,5000)};
@@ -114,7 +116,7 @@ function render(){
  $('mats').innerHTML=M.length?M.map(m=>{const h=hand(m),fr=free(m),i=esc(m.id);return `<div class="m"><div><h3><i class="dot" style="background:${col(m.color)}"></i>${esc(m.name)}</h3><p class="s">${brl(m.kg)} por kg</p></div><div><span class="n">${gr(h)}</span><span class="s">no estoque</span></div><div><span class="n">${gr(h-fr)}</span><span class="s">reservado</span></div><div><span class="n ${fr<m.min?'bad':''}">${gr(fr)}</span><span class="s">${fr<m.min?`livre, mínimo ${gr(m.min)}`:'livre'}</span></div><div class="row"><button data-a="buy" data-i="${i}">Lançar compra</button><button class="q" data-a="mat" data-i="${i}">Editar</button></div></div>`}).join(''):`<div class="none"><h2>Estoque vazio</h2><p>Use “Novo material” para cadastrar o primeiro carretel.</p></div>`;
  $('parts').innerHTML=P.length?P.map(x=>{const c=calc(partOrder(x,1)),i=esc(x.id);return `<div class="m"><div><h3>${esc(x.name)}</h3><p class="s">${x.pub?'No site':'Fora do site'}</p><p class="s">${x.lines.map(l=>esc(mat(l.m)?.name||l.n)+' '+gr(l.g/x.y)).join(', ')}</p></div><div><span class="n">${dur(x.h/x.y)}</span><span class="s">por peça</span></div><div><span class="n">${brl(c.price)}</span><span class="s">preço</span></div><div><span class="n ${c.profit<0?'bad':''}">${brl(c.profit)}</span><span class="s">lucro</span></div><div class="row"><button data-a="sell" data-i="${i}">Criar pedido</button><button class="q" data-a="part" data-i="${i}">Editar</button><button class="q" data-a="pub" data-i="${i}">${x.pub?'Tirar do site':'Mostrar no site'}</button></div></div>`}).join(''):`<div class="none"><h2>Nenhuma peça no catálogo</h2><p>Cadastre o que você vende sempre. Dá para ler o tempo e as gramas do arquivo fatiado no Bambu Studio.</p></div>`;
  $('newO').disabled=$('newM').disabled=$('newP').disabled=$('impP').disabled=$('modP').disabled=!ready();
- $('cfgNote').textContent=C?'O preço sugerido soma estes custos e aplica o acréscimo. 100% de acréscimo dobra o custo.':'Estes valores são só exemplos. Troque pelos seus antes de usar o preço sugerido.';
+ $('cfgNote').textContent=C?'O preço sugerido soma estes custos e aplica o acréscimo. 100% de acréscimo dobra o custo. O preço de cada peça sobe para o próximo valor terminado em ,00, ,50, ,90 ou ,99.':'Estes valores são só exemplos. Troque pelos seus antes de usar o preço sugerido.';
  if(f&&document.activeElement?.id!==f)$(f)?.focus({preventScroll:true});
 }
 function cfgFill(){const c={...DEF,...C};$('cfgF').innerHTML=CF.map(([k,l])=>`<label>${l}<input id="c-${k}" inputmode="decimal" value="${inp(c[k])}"></label>`).join('')}

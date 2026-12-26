@@ -1,7 +1,8 @@
 // Pix e avisos, sem servidor: node test/unit.mjs
 import assert from 'assert';
 import { DatabaseSync } from 'node:sqlite';
-import worker, { pix } from '../src/worker.js';
+import worker, { pix, bonito } from '../src/worker.js';
+for (const [a, b] of [[5.36, 5.5], [5.77, 5.9], [6, 6], [28.89, 28.9], [19.7, 19.9], [21.45, 21.5], [9.91, 9.99], [9.996, 10], [0, 0]]) assert.equal(bonito(a), b);
 const crc = t => { let c = 0xffff; for (const x of Buffer.from(t)) { c ^= x << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000 ? c << 1 ^ 0x1021 : c << 1) & 0xffff; } return c.toString(16).toUpperCase().padStart(4, '0'); };
 assert.equal(crc('123456789'), '29B1');
 const k = pix({ chave: 'a@b.co', nome: 'Ana', cidade: 'Rio', valor: 5, id: 'AB12' });

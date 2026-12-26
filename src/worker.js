@@ -1,5 +1,5 @@
 // API da loja. O navegador do cliente nunca recebe custos, estoque nem dados de outros pedidos.
-const DEF = { kwh: 0.95, watts: 120, wear: 1.5, rate: 25, loss: 5, markup: 100 };
+const DEF = { kwh: 0.95, watts: 120, wear: 1.5, rate: 25, loss: 5, markup: 100, bon: 1 };
 const DOC = /^((materiais|pedidos|pecas)\/[\w-]{1,64}|config\/(custos|loja))$/;
 const r2 = n => Math.round(n * 100) / 100;
 const json = (o, status = 200, h = {}) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store', ...h } });
@@ -56,12 +56,14 @@ async function corpo(req, max = 250000) {
   return v;
 }
 
+// Sobe para o próximo preço terminado em ,00 ,50 ,90 ou ,99.
+export const bonito = n => { const c = Math.round(n * 100), r = Math.floor(c / 100) * 100; return (r + [0, 50, 90, 99].find(e => r + e >= c)) / 100; };
 // Mesma conta do painel, para uma unidade.
 export function precoUnitario(p, materiais, cfg) {
   if (p.manual != null) return r2(p.manual);
   const c = { ...DEF, ...cfg }, h = p.h / p.y;
   const mat = p.lines.reduce((s, l) => s + l.g / p.y * (1 + c.loss / 100) / 1000 * (materiais[l.m]?.kg || 0), 0);
-  return r2((mat + h * c.watts / 1000 * c.kwh + h * c.wear + p.min / 60 * c.rate + p.extra) * (1 + c.markup / 100));
+  return bonito((mat + h * c.watts / 1000 * c.kwh + h * c.wear + p.min / 60 * c.rate + p.extra) * (1 + c.markup / 100));
 }
 function livre(d, id) {
   let g = d.materiais[id]?.inG || 0;
