@@ -1,7 +1,7 @@
 const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const brl = n => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const cor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#2433d1';
+const cor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#0062c4';
 let pecas = [], car = { itens: {}, medida: '' };
 try { car = { ...car, ...JSON.parse(localStorage.getItem('carrinho')) }; } catch {}
 const guardar = () => { try { localStorage.setItem('carrinho', JSON.stringify(car)); } catch {} contar(); };

@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <title>Painel da loja</title>
-<link rel="manifest" href="/admin/manifest.webmanifest"><link rel="apple-touch-icon" href="/admin/icone-192.png">
+<link rel="icon" href="/logo.png"><link rel="manifest" href="/admin/manifest.webmanifest"><link rel="apple-touch-icon" href="/admin/icone-192.png">
 <meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1113);--ink:light-dark(#23141a,#fbeeea);--soft:light-dark(#6b565c,#c5adad);--line:light-dark(#e5d9d9,#45333a);--band:light-dark(#ff9780,#6e2a20);--field:light-dark(#fff,#281b1f);--tint:light-dark(#fff0ec,#2a1b1e);--act:light-dark(#2433d1,#aab4ff);--on:light-dark(#fff,#14183f);--bad:light-dark(#b3122d,#ff9aa5)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#161616);--ink:light-dark(#1f1f1f,#f4f4f4);--soft:light-dark(#595959,#b8b8b8);--line:light-dark(#dcdcdc,#3d3d3d);--band:light-dark(#fc9300,#7a4100);--field:light-dark(#fff,#232323);--tint:light-dark(#fff3e0,#262019);--act:light-dark(#0062c4,#7cc0ff);--on:light-dark(#fff,#04213f);--bad:light-dark(#b3122d,#ff9aa5)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -58,7 +58,7 @@ dialog::backdrop{background:#0009}dialog h2{margin-bottom:16px}
 @media(max-width:760px){.o{grid-template-columns:minmax(0,1fr) minmax(0,150px)}.m{grid-template-columns:repeat(3,minmax(0,1fr))}.m>:first-child,.m>:last-child{grid-column:1/-1}}
 @media(max-width:480px){.g3{grid-template-columns:repeat(2,minmax(0,1fr))}.ln{grid-template-columns:minmax(0,1fr) 84px 44px}.figs{gap:10px}dialog{padding:16px}}
 </style></head><body>
-<header class="band"><div class="w"><div class="row sp"><h1>Pedidos e estoque 3D</h1><div class="row"><button id="newM">Novo material</button><button id="newO" class="p">Novo pedido</button></div></div><div class="shelf" id="shelf"></div></div></header>
+<header class="band"><div class="w"><div class="row sp"><div class="row" style="flex-wrap:nowrap"><img src="/logo.png" width="64" height="64" alt="Voxel 3D"><h1>Pedidos e estoque</h1></div><div class="row"><button id="newM">Novo material</button><button id="newO" class="p">Novo pedido</button></div></div><div class="shelf" id="shelf"></div></div></header>
 <div id="note" role="status"><div class="w" id="noteT">Carregando seus dados…</div></div>
 <nav><div class="w"><a href="#pedidos">Pedidos</a><a href="#pecas">Peças</a><a href="#estoque">Estoque</a><a href="#custos">Custos</a><a href="#site">Site</a><a href="/" target="_blank" rel="noopener">Abrir a loja</a></div></nav>
 <main class="w">
@@ -95,11 +95,11 @@ const note=s=>{$('note').hidden=!s;$('noteT').textContent=s||''};
 const save=async f=>{if(!ready()){toast('Ainda não consegui acessar os dados. Tente de novo em instantes.');return false}try{await f();return true}catch(e){toast(e?.status?e.message:e?.code==='quota_exceeded'?'O armazenamento está cheio.':e?.code==='invalid_argument'?'Você não tem permissão para alterar estes dados.':'Não foi possível salvar. Tente de novo.');return false}};
 const confirmar=(t,ok)=>new Promise(r=>{const d=$('ask');d.innerHTML=`<p style="margin-bottom:18px">${esc(t)}</p><div class="row"><button class="p" id="aY">${esc(ok)}</button><button id="aN">Voltar</button></div>`;let v=false;$('aY').onclick=()=>{v=true;d.close()};$('aN').onclick=()=>d.close();d.onclose=()=>r(v);d.showModal()});
 
-const spool=(c,l)=>{const r=17+27*Math.max(0,Math.min(1,l));let w='';for(let i=20;i<r-1;i+=4)w+=`<circle cx="50" cy="50" r="${i}" fill="none" stroke="#000" stroke-opacity=".17"/>`;return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="52" cy="53" r="46" fill="#000" opacity=".16"/><circle cx="50" cy="50" r="47" fill="#35262c"/><circle cx="50" cy="50" r="44" fill="#4d3a41"/><circle cx="50" cy="50" r="${r}" fill="${c}" stroke="#fff" stroke-opacity=".35"/>${w}<path d="M50 ${50-r}A${r} ${r} 0 0 1 ${50+r} 50L66 50A16 16 0 0 0 50 34Z" fill="#fff" opacity=".17"/><circle cx="50" cy="50" r="16" fill="#35262c"/><circle cx="50" cy="50" r="9" fill="var(--band)"/></svg>`};
+const spool=(c,l)=>{const r=17+27*Math.max(0,Math.min(1,l));let w='';for(let i=20;i<r-1;i+=4)w+=`<circle cx="50" cy="50" r="${i}" fill="none" stroke="#000" stroke-opacity=".17"/>`;return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="52" cy="53" r="46" fill="#000" opacity=".16"/><circle cx="50" cy="50" r="47" fill="#2b2b2b"/><circle cx="50" cy="50" r="44" fill="#484848"/><circle cx="50" cy="50" r="${r}" fill="${c}" stroke="#fff" stroke-opacity=".35"/>${w}<path d="M50 ${50-r}A${r} ${r} 0 0 1 ${50+r} 50L66 50A16 16 0 0 0 50 34Z" fill="#fff" opacity=".17"/><circle cx="50" cy="50" r="16" fill="#2b2b2b"/><circle cx="50" cy="50" r="9" fill="var(--band)"/></svg>`};
 
 function render(){
  const f=document.activeElement?.id;
- $('shelf').innerHTML=M.length?M.map(m=>`<button class="sp1" data-a="mat" data-i="${esc(m.id)}">${spool(col(m.color),hand(m)/1000)}<b>${esc(m.name)}</b><big>${gr(free(m))}</big>${free(m)<0?'falta material':free(m)<m.min?'livre, estoque baixo':'livre'}</button>`).join(''):`<div class="sp1 ghost">${spool('#ffffff',1)}</div><div class="sp1 ghost">${spool('#2433d1',.55)}</div><div class="empty1"><h2>Comece pelo material</h2><p>Cadastre cada carretel com peso e preço. Depois é só lançar os pedidos.</p></div>`;
+ $('shelf').innerHTML=M.length?M.map(m=>`<button class="sp1" data-a="mat" data-i="${esc(m.id)}">${spool(col(m.color),hand(m)/1000)}<b>${esc(m.name)}</b><big>${gr(free(m))}</big>${free(m)<0?'falta material':free(m)<m.min?'livre, estoque baixo':'livre'}</button>`).join(''):`<div class="sp1 ghost">${spool('#ffffff',1)}</div><div class="sp1 ghost">${spool('#0062c4',.55)}</div><div class="empty1"><h2>Comece pelo material</h2><p>Cadastre cada carretel com peso e preço. Depois é só lançar os pedidos.</p></div>`;
  const op=O.filter(o=>OPEN.includes(o.status)),now=new Date(),mo=O.filter(o=>{const d=new Date(o.doneAt||0);return o.status==='entregue'&&d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear()});
  const S=(a,k)=>brl(a.reduce((s,o)=>s+calc(o)[k],0));
  $('figs').innerHTML=[[S(op,'price'),`em ${op.length} ${op.length===1?'pedido':'pedidos'} em andamento`],[S(op,'profit'),'de lucro previsto neles'],[S(mo,'price'),'entregue neste mês']].map(x=>`<div><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
@@ -130,7 +130,7 @@ $('lj').onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(JK.map(
 const D=$('dlg');D.onclose=()=>cur=null;
 const val=i=>$(i).value,head=t=>`<h2 id="dt">${t}</h2>`,foot=(x='')=>`<div class="row" style="margin-top:18px"><button class="p" id="ok">Salvar</button><button type="button" id="no">Cancelar</button>${x}</div>`;
 function show(kind,id,html,fn){D.innerHTML=`<form id="df">${html}</form>`;cur={kind,id};$('no').onclick=()=>D.close();$('df').onsubmit=async e=>{e.preventDefault();$('ok').disabled=true;const r=await fn();if($('ok'))$('ok').disabled=false;if(r)D.close()};if(!D.open)D.showModal()}
-function openMat(id,v){const m=mat(id);v??={name:m?.name||'',color:col(m?.color||'#2433d1'),g:m?inp(Math.round(hand(m))):'1000',kg:m?inp(r2(m.kg)):'',min:m?inp(m.min):'200'};
+function openMat(id,v){const m=mat(id);v??={name:m?.name||'',color:col(m?.color||'#0062c4'),g:m?inp(Math.round(hand(m))):'1000',kg:m?inp(r2(m.kg)):'',min:m?inp(m.min):'200'};
  const g0=m?inp(Math.round(hand(m))):null;
  show('mat',id,head(m?'Editar material':'Novo material')+`<div class="g"><label class="full">Nome<input id="f-name" required maxlength="80" placeholder="PLA preto, marca" value="${esc(v.name)}"></label><label>Cor<input id="f-color" type="color" value="${esc(v.color)}"></label><label>Quantidade agora (g)<input id="f-g" required inputmode="decimal" value="${esc(v.g)}"></label><label>Preço por kg (R$)<input id="f-kg" required inputmode="decimal" placeholder="110,00" value="${esc(v.kg)}"></label><label>Avisar abaixo de (g)<input id="f-min" inputmode="decimal" value="${esc(v.min)}"></label></div><p class="s" style="margin-top:12px">Informe só o peso do filamento, sem o carretel vazio.</p>`+foot(m?'<button type="button" class="q" id="rm">Excluir</button>':''),async()=>{
   const g=val('f-g'),b={name:val('f-name').trim(),color:val('f-color'),kg:num(val('f-kg')),min:num(val('f-min')),inG:m&&g===g0?mat(id).inG:num(g)+(m?sumBy(id,USED):0)};
