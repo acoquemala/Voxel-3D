@@ -75,6 +75,9 @@ const { chromium } = require('playwright'), assert = require('assert'), U = proc
   { const x = await v.innerText(); assert(/Cliente: Cliente Teste/.test(x) && /WhatsApp \(11\) 95555-0100/.test(x) && /cliente@teste\.co/.test(x)); }
   await v.locator('select').selectOption('imprimindo'); await p.waitForFunction(() => /790 g/.test(document.querySelector('#shelf').textContent));
   const m = p.locator('.o', { hasText: 'sob medida' }); await m.locator('select').selectOption('aprovado'); await p.waitForTimeout(200); assert.equal(await m.locator('select').inputValue(), 'novo');
+  assert.equal(await m.locator('[data-a=fim]').count(), 0); await foto(p, 10); await v.locator('[data-a=fim]').click(); assert(/As 2 peças do pedido de Cliente Teste foram entregues\?.*falta 55 g de PLA azul/.test(await p.innerText('#ask'))); await p.click('#aN'); assert.equal((await pedidos()).filter(o => o.status === 'entregue').length, 0);
+  await v.locator('[data-a=fim]').click(); await p.click('#aY'); await p.waitForFunction(() => /concluído/.test(document.querySelector('#toast').textContent)); { const e = (await pedidos()).filter(o => o.status === 'entregue'); assert(e.length === 2 && e.every(o => o.doneAt && o.client === 'Cliente Teste')); }
+  await p.waitForFunction(() => document.querySelectorAll('.o').length === 1); await p.selectOption('#fs', 'entregue'); assert.equal(await p.locator('.o').count(), 2); assert.equal(await p.locator('[data-a=fim]').count(), 0); assert(/790 g/.test(await p.innerText('#shelf')));
   await c.setViewportSize({ width: 375, height: 850 }); await c.reload({ waitUntil: 'domcontentloaded' }); await c.waitForSelector('.pc'); await foto(c, 3);
   assert.equal(await c.evaluate(() => document.documentElement.scrollWidth), 375);
   let u; for (let i = 0; i < 14; i++) u = (await post(ok)).status; assert.equal(u, 429);
