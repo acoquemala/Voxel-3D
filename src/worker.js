@@ -11,6 +11,7 @@ const schema = db => pronto ??= db.batch([
   db.prepare('CREATE TABLE IF NOT EXISTS fotos (id TEXT PRIMARY KEY, bytes BLOB NOT NULL)'),
   db.prepare('CREATE TABLE IF NOT EXISTS uso (chave TEXT NOT NULL, em INTEGER NOT NULL)'),
   db.prepare('CREATE TABLE IF NOT EXISTS avisos (endpoint TEXT PRIMARY KEY)'),
+  db.prepare('CREATE TABLE IF NOT EXISTS comprovantes (codigo TEXT PRIMARY KEY, tipo TEXT NOT NULL, bytes BLOB NOT NULL)'),
   db.prepare('CREATE TABLE IF NOT EXISTS segredos (nome TEXT PRIMARY KEY, valor TEXT NOT NULL)'),
   db.prepare('CREATE INDEX IF NOT EXISTS uso_i ON uso (chave, em)'),
 ]).catch(e => { pronto = null; throw e; });
@@ -117,11 +118,13 @@ async function avisar(env, origem) {
   return ok.filter(Boolean).length;
 }
 
+const temPix = l => !!(l.pixChave && l.pixNome && l.pixCidade);
+
 async function loja(env) {
   const d = await todos(env.DB), c = { ...DEF, ...d.config.custos }, l = d.config.loja || {};
   const tem = p => p.lines.every(x => livre(d, x.m) >= x.g / p.y * (1 + c.loss / 100));
   return json({
-    nome: l.nome || '', frase: l.frase || '', whats: l.whats || '', retirada: !!l.retirada,
+    nome: l.nome || '', frase: l.frase || '', whats: l.whats || '', retirada: !!l.retirada, pix: temPix(l),
     pecas: Object.entries(d.pecas).filter(([, p]) => p.pub).map(([id, p]) => ({
       id, nome: p.name, desc: p.desc || '', preco: precoUnitario(p, d.materiais, c), foto: p.foto || null,
       cores: p.lines.map(x => d.materiais[x.m]?.color).filter(Boolean),
@@ -164,10 +167,31 @@ async function novoPedido(req, env, ctx) {
       lines: x.lines.map(l => ({ m: l.m, n: l.n, g: l.g / x.y, kg: d.materiais[l.m]?.kg || 0 })) };
   });
   if (medida) docs.push({ ...base, piece: '', item: 'Peça sob medida', obs: medida, qty: 1, h: 0, min: 0, extra: 0, manual: null, lines: [] });
+  const total = r2(docs.reduce((s, o) => s + (o.manual || 0), 0)), l = d.config.loja || {}, pagar = total > 0 && temPix(l);
+  // Com Pix, o pedido fica escondido até o cliente enviar o comprovante. Abandonados somem após 30 dias.
+  if (pagar) docs.forEach(o => { o.status = 'aguardando'; });
+  await env.DB.prepare("DELETE FROM docs WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.status') = 'aguardando' AND json_extract(data, '$.at') < ?").bind(Date.now() - 30 * 864e5).run();
   await env.DB.batch(docs.map(o => gravar(env.DB, 'pedidos/' + crypto.randomUUID(), o)));
-  ctx.waitUntil(avisar(env, new URL(req.url).origin));
-  const total = r2(docs.reduce((s, o) => s + (o.manual || 0), 0)), l = d.config.loja || {};
-  return json({ codigo: code, total, pix: total > 0 && l.pixChave && l.pixNome && l.pixCidade ? pix({ chave: l.pixChave, nome: l.pixNome, cidade: l.pixCidade, valor: total, id: code }) : null }, 201);
+  if (!pagar) ctx.waitUntil(avisar(env, new URL(req.url).origin));
+  return json({ codigo: code, total, chave: pagar ? await hmac(senha(env), 'comprovante' + code) : null, pix: pagar ? pix({ chave: l.pixChave, nome: l.pixNome, cidade: l.pixCidade, valor: total, id: code }) : null }, 201);
+}
+
+async function comprovante(req, env, ctx, u) {
+  await limite(req, env, 'comprovante', 15, 60);
+  const code = u.searchParams.get('codigo') || '';
+  if (!/^[0-9A-F]{8}$/.test(code) || !igual(await hmac(senha(env), 'comprovante' + code), u.searchParams.get('chave') || '-')) throw new Erro(403, 'Não encontrei este pedido.');
+  if (+req.headers.get('Content-Length') > 1500000) throw new Erro(413, 'O arquivo é grande demais. Envie um print da tela.');
+  const b = new Uint8Array(await req.arrayBuffer());
+  const tipo = b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : String.fromCharCode(...b.slice(0, 5)) === '%PDF-' ? 'application/pdf' : null;
+  if (!tipo || b.length > 1500000) throw new Erro(400, 'Envie uma foto, um print ou um PDF de até 1,5 MB.');
+  const alvo = "path LIKE 'pedidos/%' AND json_extract(data, '$.code') = ? AND json_extract(data, '$.status') = 'aguardando'";
+  if (!await env.DB.prepare(`SELECT 1 FROM docs WHERE ${alvo}`).bind(code).first()) throw new Erro(409, 'O comprovante deste pedido já foi recebido.');
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR REPLACE INTO comprovantes VALUES (?, ?, ?)').bind(code, tipo, b),
+    env.DB.prepare(`UPDATE docs SET data = json_set(data, '$.status', 'novo', '$.comp', 1) WHERE ${alvo}`).bind(code),
+  ]);
+  ctx.waitUntil(avisar(env, u.origin));
+  return json({ ok: true });
 }
 
 async function rota(req, env, ctx) {
@@ -177,6 +201,7 @@ async function rota(req, env, ctx) {
   await schema(env.DB);
   if (k === 'GET /api/loja') return loja(env);
   if (k === 'POST /api/pedidos') return novoPedido(req, env, ctx);
+  if (k === 'POST /api/comprovante') return comprovante(req, env, ctx, u);
   if (req.method === 'GET' && u.pathname.startsWith('/foto/')) {
     const f = await env.DB.prepare('SELECT bytes FROM fotos WHERE id = ?').bind(u.pathname.slice(6)).first();
     if (!f) throw new Erro(404, 'Foto não encontrada.');
@@ -194,6 +219,11 @@ async function rota(req, env, ctx) {
   if (!await logado(req, env)) throw new Erro(401, 'Entre com sua senha.');
   if (k === 'POST /api/admin/sair') { await corpo(req); return json({ ok: true }, 200, cookie('', 0)); }
   if (k === 'GET /api/admin/docs') return json(await todos(env.DB));
+  if (k.startsWith('GET /api/admin/comprovante/')) {
+    const c = await env.DB.prepare('SELECT tipo, bytes FROM comprovantes WHERE codigo = ?').bind(u.pathname.split('/').pop()).first();
+    if (!c) throw new Erro(404, 'Comprovante não encontrado.');
+    return new Response(new Uint8Array(c.bytes), { headers: { 'Content-Type': c.tipo, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' } });
+  }
   if (k === 'GET /api/admin/avisos') return json({ chave: (await vapid(env)).pub });
   if (k === 'POST /api/admin/avisos') {
     const e = (await corpo(req, 5000)).endpoint;
@@ -217,7 +247,8 @@ async function rota(req, env, ctx) {
     return json({ ok: true });
   }
   if (req.method === 'DELETE') {
-    await env.DB.batch([env.DB.prepare('DELETE FROM docs WHERE path = ?').bind(path), env.DB.prepare('DELETE FROM fotos WHERE id = ?').bind(path.startsWith('pecas/') ? path.slice(6) : '')]);
+    await env.DB.batch([env.DB.prepare('DELETE FROM docs WHERE path = ?').bind(path), env.DB.prepare('DELETE FROM fotos WHERE id = ?').bind(path.startsWith('pecas/') ? path.slice(6) : ''),
+      env.DB.prepare("DELETE FROM comprovantes WHERE NOT EXISTS (SELECT 1 FROM docs WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.code') = codigo)")]);
     return json({ ok: true });
   }
   throw new Erro(405, 'Método não permitido.');

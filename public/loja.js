@@ -2,7 +2,7 @@ const $ = i => document.getElementById(i);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const brl = n => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const cor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#0062c4';
-let pecas = [], car = { itens: {}, medida: '' };
+let comPix = false, pecas = [], car = { itens: {}, medida: '' };
 try { car = { ...car, ...JSON.parse(localStorage.getItem('carrinho')) }; } catch {}
 const guardar = () => { try { localStorage.setItem('carrinho', JSON.stringify(car)); } catch {} contar(); };
 // Cada linha do carrinho é uma peça, com a cor quando houver: "peça|cor".
@@ -22,7 +22,7 @@ function carrinho() {
   $('corpo').innerHTML = l.map(p => `<div class="it"><div><b>${esc(p.nome)}</b><div class="s">${brl(p.preco)} cada</div></div><input type="number" min="1" max="500" step="1" inputmode="numeric" value="${car.itens[p.k]}" data-q="${esc(p.k)}" aria-label="Quantidade de ${esc(p.nome)}"><button class="lk" data-rm="${esc(p.k)}">Remover</button></div>`).join('')
     + (car.medida ? `<div class="it"><div><b>Peça sob medida</b><div class="s" style="overflow-wrap:anywhere">${esc(car.medida.slice(0, 160))}</div></div><span class="s">A orçar</span><button class="lk" data-rm="">Remover</button></div>` : '')
     + (l.length ? `<div class="tot"><span>Total das peças</span><span id="tt"></span></div>` : car.medida ? '' : '<p>Seu carrinho está vazio.</p>');
-  total(); $('fp').hidden = !l.length && !car.medida; $('er').textContent = '';
+  total(); $('fp').hidden = !l.length && !car.medida; $('er').textContent = ''; $('env').textContent = comPix && l.length ? 'Ir para o pagamento' : 'Enviar pedido'; $('tx').hidden = comPix && !l.length;
 }
 const total = () => { if ($('tt')) $('tt').textContent = brl(itens().reduce((s, p) => s + Math.round(p.preco * car.itens[p.k] * 100) / 100, 0)); };
 const abrir = () => { carrinho(); $('car').showModal(); };
@@ -55,6 +55,37 @@ const foneOk = d => /^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(d);
 const regra = (id, f, msg) => { const v = () => $(id).setCustomValidity(!$(id).value || f($(id).value) ? '' : msg); $(id).addEventListener('input', v); return v; };
 const validar = [regra('nm', nomeOk, 'Escreva seu nome e sobrenome, sem números.'), regra('wa', v => foneOk(fone(v)), 'Confira o número: DDD e WhatsApp, como (11) 91234-5678.'), regra('e-cep', v => v.replace(/\D/g, '').length === 8, 'O CEP tem 8 números.')];
 $('wa').addEventListener('blur', () => { const d = fone($('wa').value); if (foneOk(d)) $('wa').value = `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}`; });
+// Pedido que espera o comprovante: fica guardado neste aparelho para o cliente poder voltar.
+let pg = null; try { pg = JSON.parse(localStorage.getItem('pendente')); } catch {}
+const pendente = v => { pg = v; try { v ? localStorage.setItem('pendente', JSON.stringify(v)) : localStorage.removeItem('pendente'); } catch {} $('pend').hidden = !v; };
+$('pend').hidden = !pg;
+const recebido = (codigo, pago) => { $('corpo').innerHTML = `<h3 id="ok">Pedido recebido</h3><p style="margin-top:10px">Seu código é <b>${esc(codigo)}</b>. ${pago ? 'Vamos conferir o pagamento e chamar' : 'Vamos chamar'} você no WhatsApp para confirmar prazo e entrega${pago ? '' : ' e combinar o pagamento'}.</p>`; };
+const jpeg = async f => {
+  const i = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(i.width, i.height)), c = document.createElement('canvas');
+  c.width = i.width * k; c.height = i.height * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height);
+  return new Promise((r, n) => c.toBlob(b => b ? r(b) : n(), 'image/jpeg', .75));
+};
+function pagamento() {
+  $('fp').hidden = true;
+  const q = qrcode(0, 'M'); q.addData(pg.pix); q.make();
+  $('corpo').innerHTML = `<h3>Falta pagar ${brl(pg.total)} por Pix</h3><p style="margin-top:8px"><b>Seu pedido só chega para nós depois que você enviar o comprovante.</b> Código: ${esc(pg.codigo)}</p><p style="margin-top:12px">Leia o QR Code ou copie o código no app do seu banco. Confira o nome e o valor antes de pagar. O frete é combinado à parte.</p><img class="qr" alt="QR Code do Pix" src="${q.createDataURL(5, 20)}"><label>Pix copia e cola<textarea id="px" rows="3" readonly></textarea></label><button id="cp" style="margin:12px 0 24px">Copiar código Pix</button><form id="fc"><label>Comprovante do Pix (foto, print ou PDF)<input type="file" id="cpv" accept="image/*,application/pdf" required></label><p id="ec" class="bad" role="alert"></p><button class="p" id="cb">Enviar comprovante e concluir</button></form><button class="lk" id="ds" style="margin-top:14px">Desistir deste pedido</button>`;
+  $('px').value = pg.pix;
+  $('cp').onclick = async () => { try { await navigator.clipboard.writeText(pg.pix); $('cp').textContent = 'Código copiado'; } catch { $('px').select(); } };
+  let certeza = false; $('ds').onclick = () => { if (!certeza) { certeza = true; $('ds').textContent = 'Se você já pagou, não desista: envie o comprovante. Clique de novo para desistir.'; return; } pendente(null); carrinho(); };
+  $('fc').onsubmit = async e => {
+    e.preventDefault(); $('cb').disabled = true; $('ec').textContent = '';
+    try {
+      const f = $('cpv').files[0]; let b = f;
+      if (f.type !== 'application/pdf') try { b = await jpeg(f); } catch { $('ec').textContent = 'Não consegui abrir esta imagem. Envie um print da tela.'; return; }
+      if (b.size > 1500000) { $('ec').textContent = 'O arquivo é grande demais. Envie um print da tela.'; return; }
+      const r = await fetch(`/api/comprovante?codigo=${encodeURIComponent(pg.codigo)}&chave=${encodeURIComponent(pg.chave)}`, { method: 'POST', body: b });
+      if (!r.ok && r.status !== 409) { $('ec').textContent = (await r.json()).erro; return; }
+      const c = pg.codigo; pendente(null); recebido(c, true);
+    } catch { $('ec').textContent = 'Sem conexão. Tente enviar de novo.'; }
+    finally { if ($('cb')) $('cb').disabled = false; }
+  };
+}
+$('pendB').onclick = () => { $('car').showModal(); pagamento(); };
 $('fp').onsubmit = async e => {
   e.preventDefault(); validar.forEach(f => f()); if (!$('fp').reportValidity()) return; $('env').disabled = true; $('er').textContent = '';
   try {
@@ -62,13 +93,7 @@ $('fp').onsubmit = async e => {
     const j = await r.json();
     if (!r.ok) { if (r.status === 409) { await carregar(); carrinho(); } $('er').textContent = r.status === 409 ? 'O catálogo mudou. Confira os itens e os preços acima e envie de novo.' : j.erro; return; }
     car = { itens: {}, medida: '' }; guardar(); $('fp').reset(); $('ft').onchange(); cepLido = ''; $('fp').hidden = true;
-    $('corpo').innerHTML = `<h3 id="ok">Pedido recebido</h3><p style="margin-top:10px">Seu código é <b>${esc(j.codigo)}</b>. Vamos chamar você no WhatsApp para confirmar prazo e entrega${j.pix ? '' : ' e combinar o pagamento'}.</p>`;
-    if (j.pix) {
-      const q = qrcode(0, 'M'); q.addData(j.pix); q.make();
-      $('corpo').insertAdjacentHTML('beforeend', `<h3 style="margin-top:22px">Pague ${brl(j.total)} por Pix</h3><p>Leia o QR Code ou copie o código no app do seu banco. Confira o nome e o valor antes de pagar. O frete é combinado à parte.</p><img class="qr" alt="QR Code do Pix" src="${q.createDataURL(5, 20)}"><label>Pix copia e cola<textarea id="px" rows="3" readonly></textarea></label><button class="p" id="cp" style="margin-top:12px">Copiar código Pix</button>`);
-      $('px').value = j.pix;
-      $('cp').onclick = async () => { try { await navigator.clipboard.writeText(j.pix); $('cp').textContent = 'Código copiado'; } catch { $('px').select(); } };
-    }
+    if (j.pix) { pendente({ codigo: j.codigo, total: j.total, pix: j.pix, chave: j.chave }); pagamento(); } else recebido(j.codigo, false);
   } catch { $('er').textContent = 'Sem conexão. Seu carrinho está guardado, tente de novo.'; }
   finally { $('env').disabled = false; }
 };
@@ -79,6 +104,8 @@ async function carregar() {
   if (d.frase) $('frase').textContent = d.frase;
   const z = d.whats.replace(/\D/g, ''); if (z) { $('zap').hidden = false; $('zap').href = 'https://wa.me/' + (z.length <= 11 ? '55' + z : z); }
   $('ft').hidden = !d.retirada; if (!d.retirada) { document.querySelector('[name=rec][value=entrega]').checked = true; $('ft').onchange(); }
+  if (d.pix) $('tx').textContent = 'Na próxima etapa você paga as peças por Pix e envia o comprovante. O pedido só chega para nós depois disso.';
+  comPix = d.pix;
   catalogo(); contar();
 }
 carregar().catch(() => { $('pecas').innerHTML = '<p>Não foi possível carregar as peças. Atualize a página para tentar de novo.</p>'; });
