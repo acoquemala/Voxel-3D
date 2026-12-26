@@ -115,7 +115,27 @@ async function avisar(env, origem) {
   return ok.filter(Boolean).length;
 }
 
-async function loja(env) {
+// Cadastro único dos modelos prontos, a pedido do dono.
+const MOD = [['benchy','Barquinho 3DBenchy','O barquinho mais famoso da impressão 3D. 6 cm de comprimento.',.7,12.3],['suporte-celular','Suporte de celular','Apoio inclinado para mesa, com abertura para o cabo do carregador. 7 cm de largura.',1.7,56.4],['organizador-cabos','Organizador de cabos','Segura até 5 cabos na beirada da mesa. 10 cm de comprimento.',.5,16.5],['porta-copos','Porta-copos colmeia','Base vazada em colmeia, com borda. 9,5 cm de diâmetro.',.78,13.8],['vaso-facetado','Vaso facetado','Vaso decorativo para flores secas ou artificiais. 12 cm de altura.',1.57,65],['porta-canetas','Porta-canetas hexagonal','Três copos de alturas diferentes. 9,5 cm de altura.',2.4,83.9]];
+async function semear(env, origem) {
+  if (await env.DB.prepare("SELECT 1 FROM segredos WHERE nome = 'modelos'").first()) return;
+  const d = await todos(env.DB), ms = Object.keys(d.materiais).sort((a, b) => livre(d, b) - livre(d, a));
+  if (!ms.length) return;
+  const ja = new Set(Object.values(d.pecas).map(p => p.modelo)), q = [];
+  for (const [id, name, desc, h, g] of MOD) {
+    if (ja.has(id)) continue;
+    const r = await env.ASSETS.fetch(new Request(`${origem}/modelos/${id}.jpg`));
+    if (!r.ok) throw new Error('Imagem do modelo não encontrada: ' + id);
+    const pid = 'modelo-' + id;
+    q.push(env.DB.prepare('INSERT OR IGNORE INTO fotos VALUES (?, ?)').bind(pid, new Uint8Array(await r.arrayBuffer())));
+    q.push(env.DB.prepare('INSERT OR IGNORE INTO docs (path, data) VALUES (?, ?)').bind('pecas/' + pid, JSON.stringify({ name, desc: desc + ' Imagem ilustrativa.', pub: true, cores: ms, y: 1, h, min: 0, extra: 0, manual: null, lines: [{ m: ms[0], g, n: d.materiais[ms[0]].name }], modelo: id, foto: Date.now() })));
+  }
+  q.push(env.DB.prepare("INSERT OR IGNORE INTO segredos VALUES ('modelos', '1')"));
+  await env.DB.batch(q);
+}
+
+async function loja(env, origem) {
+  await semear(env, origem).catch(e => console.error(e));
   const d = await todos(env.DB), c = { ...DEF, ...d.config.custos }, l = d.config.loja || {};
   const tem = p => p.lines.every(x => livre(d, x.m) >= x.g / p.y * (1 + c.loss / 100));
   return json({
@@ -165,7 +185,7 @@ async function rota(req, env, ctx) {
   // Página que não existe: leva ao painel ou à loja em vez de mostrar erro.
   if (req.method === 'GET' && !/^\/(api|foto)\//.test(u.pathname)) return Response.redirect(u.origin + (/^\/+(adm|painel)/i.test(u.pathname) ? '/admin/' : '/'), 302);
   await schema(env.DB);
-  if (k === 'GET /api/loja') return loja(env);
+  if (k === 'GET /api/loja') return loja(env, u.origin);
   if (k === 'POST /api/pedidos') return novoPedido(req, env, ctx);
   if (req.method === 'GET' && u.pathname.startsWith('/foto/')) {
     const f = await env.DB.prepare('SELECT bytes FROM fotos WHERE id = ?').bind(u.pathname.slice(6)).first();
