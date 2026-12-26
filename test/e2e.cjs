@@ -1,7 +1,7 @@
 // Precisa do "npm run dev" rodando com um banco vazio e ADMIN_PASSWORD=senha-de-teste-local em .dev.vars
 const { chromium } = require('playwright'), assert = require('assert'), U = process.env.URL_LOJA || 'http://localhost:8787', T = process.env.TELAS;
 (async () => {
-  const b = await chromium.launch(), dono = await b.newContext({ viewport: { width: 1000, height: 850 } }), p = await dono.newPage(), c = await (await b.newContext({ viewport: { width: 1000, height: 850 } })).newPage();
+  const b = await chromium.launch(), dono = await b.newContext({ viewport: { width: 1000, height: 850 } }), p = await dono.newPage(), c = await (await b.newContext({ viewport: { width: 1000, height: 1150 } })).newPage();
   for (const x of [p, c]) x.on('pageerror', e => { console.log('ERRO', e.message); process.exitCode = 1; });
   const post = (d, h = { 'Content-Type': 'application/json' }) => fetch(U + '/api/pedidos', { method: 'POST', headers: h, body: JSON.stringify(d) });
   const foto = (x, n) => T && x.screenshot({ path: `${T}/${n}.png` });
@@ -42,18 +42,24 @@ const { chromium } = require('playwright'), assert = require('assert'), U = proc
   assert.equal((await fetch(U + '/api/admin/avisos')).status, 401);
   const chave = await p.evaluate(async () => (await (await fetch('/api/admin/avisos')).json()).chave); assert.equal(Buffer.from(chave, 'base64url').length, 65);
   assert.equal(await p.evaluate(async () => (await (await fetch('/api/admin/avisos')).json()).chave), chave);
-  const ok = { nome: 'A', whats: '11955550100', itens: [{ id: vaso.id, qtd: 1, preco: vaso.preco }] };
-  for (const [d, st] of [[{ ...ok, whats: '1' }, 400], [{ ...ok, itens: [{ ...ok.itens[0], preco: 1 }] }, 409], [{ ...ok, itens: [{ ...ok.itens[0], qtd: -5 }] }, 400], [{ ...ok, itens: [{ id: '__proto__', qtd: 1, preco: 1 }] }, 409], [{ ...ok, itens: [] }, 400], [{ ...ok, itens: [{ id: copo.id, qtd: 1, preco: copo.preco }] }, 409], [{ ...ok, itens: [{ ...ok.itens[0], cor: azul.id }] }, 409]]) assert.equal((await post(d)).status, st);
+  const endereco = { cep: '01001-000', rua: 'Praça da Sé', num: '1', comp: '', bairro: 'Sé', cid: 'São Paulo', uf: 'SP' };
+  const ok = { nome: 'A', whats: '11955550100', endereco, itens: [{ id: vaso.id, qtd: 1, preco: vaso.preco }] };
+  for (const [d, st] of [[{ ...ok, whats: '1' }, 400], [{ ...ok, endereco: null }, 400], [{ ...ok, endereco: { ...endereco, uf: 'XX' } }, 400], [{ ...ok, endereco: { ...endereco, cep: '1' } }, 400], [{ ...ok, retirar: true }, 400], [{ ...ok, itens: [{ ...ok.itens[0], preco: 1 }] }, 409], [{ ...ok, itens: [{ ...ok.itens[0], qtd: -5 }] }, 400], [{ ...ok, itens: [{ id: '__proto__', qtd: 1, preco: 1 }] }, 409], [{ ...ok, itens: [] }, 400], [{ ...ok, itens: [{ id: copo.id, qtd: 1, preco: copo.preco }] }, 409], [{ ...ok, itens: [{ ...ok.itens[0], cor: azul.id }] }, 409]]) assert.equal((await post(d)).status, st);
   assert.equal((await post(ok, {})).status, 415);
+  await c.route('https://viacep.com.br/**', r => r.fulfill({ json: /01001000/.test(r.request().url()) ? { logradouro: 'Praça da Sé', bairro: 'Sé', localidade: 'São Paulo', uf: 'SP' } : { erro: 'true' }, headers: { 'Access-Control-Allow-Origin': '*' } }));
   await c.goto(U, { waitUntil: 'domcontentloaded' }); await c.waitForSelector('.pc'); await foto(c, 0);
   await c.click(`[data-add="${vaso.id}"]`); await c.fill('[data-q]', '3'); await c.click('#fechar'); await c.selectOption(`[data-cor="${copo.id}"]`, azul.id); await c.click(`[data-add="${copo.id}"]`); await c.click('#fechar');
-  await c.fill('#md', 'Engrenagem de 5 cm <img src=x>'); await c.click('#fm button'); await c.fill('#nm', 'Cliente Teste'); await c.fill('#wa', '(11) 95555-0100'); await foto(c, 1);
+  await c.fill('#md', 'Engrenagem de 5 cm <img src=x>'); await c.click('#fm button'); await c.fill('#nm', 'Cliente Teste'); await c.fill('#wa', '(11) 95555-0100'); assert(await c.isHidden('#ft')); await c.fill('#e-cep', '99999999'); await c.waitForFunction(() => /não encontrado/.test(document.querySelector('#cepT').textContent)); await c.fill('#e-cep', '01001000'); await c.waitForFunction(() => document.querySelector('#e-uf').value === 'SP'); assert.equal(await c.inputValue('#e-cep'), '01001-000'); await c.fill('#e-num', '10'); await foto(c, 1);
   await c.click('#env'); await c.waitForSelector('#ok'); assert(/131,00/.test(await c.innerText('#corpo'))); const px = await c.inputValue('#px'); assert(px.startsWith('00020126360014br.gov.bcb.pix0114+5511955550100') && px.includes('5406131.00') && px.includes('5910JOSE TESTE6009SAO PAULO')); await foto(c, 5);
   await p.click('nav a[href="#pedidos"]'); await p.reload({ waitUntil: 'domcontentloaded' }); await p.waitForSelector('.o'); await foto(p, 2);
   assert.equal(await p.locator('.o').count(), 3); assert(/^\(3\)/.test(await p.title()));
   const v = p.locator('.o', { hasText: 'Vaso' }); assert(/82,50/.test(await v.innerText()));
   await v.locator('[data-a=edit]').click(); assert.equal(await p.inputValue('#f-qty'), '3'); await p.fill('#f-qty', '2'); assert.equal(await p.inputValue('#f-manual'), '55'); await p.click('#ok'); await p.waitForFunction(() => !document.querySelector('#dlg').open);
   await v.locator('[data-a=pago]').click(); await p.waitForFunction(() => /Desmarcar pago/.test(document.querySelector('#orders').textContent)); assert(/PLA azul: 105 g/.test(await p.locator('.o', { hasText: 'Copo' }).innerText()));
+  assert(/Entregar em: Praça da Sé, 10, Sé, São Paulo - SP, CEP 01001-000/.test(await v.innerText()), 'endereço preservado após editar');
+  await p.click('nav a[href="#site"]'); await p.check('#j-retirada'); await p.click('text=Salvar dados'); await p.waitForFunction(() => /salvos/.test(document.querySelector('#toast').textContent)); await p.click('nav a[href="#pedidos"]');
+  await c.reload({ waitUntil: 'domcontentloaded' }); await c.waitForSelector('.pc'); await c.click(`[data-add="${vaso.id}"]`); await c.check('[value=retirar]'); assert(await c.isHidden('#ed')); await c.fill('#nm', 'Retira'); await c.fill('#wa', '11955550100'); await c.click('#env'); await c.waitForSelector('#ok'); await c.click('#fechar');
+  assert(Object.values(await p.evaluate(async () => (await (await fetch('/api/admin/docs')).json()).pedidos)).some(o => o.client === 'Retira' && o.end === 'Retirada'));
   assert(/WhatsApp/.test(await v.innerText()));
   await v.locator('select').selectOption('imprimindo'); await p.waitForFunction(() => /790 g/.test(document.querySelector('#shelf').textContent));
   const m = p.locator('.o', { hasText: 'sob medida' }); await m.locator('select').selectOption('aprovado'); await p.waitForTimeout(200); assert.equal(await m.locator('select').inputValue(), 'novo');

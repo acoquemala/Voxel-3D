@@ -121,7 +121,7 @@ async function loja(env) {
   const d = await todos(env.DB), c = { ...DEF, ...d.config.custos }, l = d.config.loja || {};
   const tem = p => p.lines.every(x => livre(d, x.m) >= x.g / p.y * (1 + c.loss / 100));
   return json({
-    nome: l.nome || '', frase: l.frase || '', whats: l.whats || '',
+    nome: l.nome || '', frase: l.frase || '', whats: l.whats || '', retirada: !!l.retirada,
     pecas: Object.entries(d.pecas).filter(([, p]) => p.pub).map(([id, p]) => ({
       id, nome: p.name, desc: p.desc || '', preco: precoUnitario(p, d.materiais, c), foto: p.foto || null,
       cores: p.lines.map(x => d.materiais[x.m]?.color).filter(Boolean),
@@ -141,9 +141,15 @@ async function novoPedido(req, env, ctx) {
   if (contact.length < 10 || contact.length > 13) throw new Erro(400, 'Informe o WhatsApp com DDD.');
   if (!itens.length && !medida) throw new Erro(400, 'Escolha uma peça ou descreva o que precisa.');
   if (itens.length > 30) throw new Erro(400, 'São no máximo 30 peças diferentes por pedido.');
+  const e = b.endereco || {}, cep = txt(e.cep, 10).replace(/\D/g, ''), uf = txt(e.uf, 2);
+  const [rua, num, comp, bairro, cid] = [[e.rua, 120], [e.num, 20], [e.comp, 80], [e.bairro, 80], [e.cid, 80]].map(([v, n]) => txt(v, n).replace(/\s+/g, ' '));
+  if (b.retirar !== true && !(cep.length === 8 && rua && num && bairro && cid && / (AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO) /.test(` ${uf} `))) throw new Erro(400, 'Preencha o endereço de entrega completo, com CEP.');
   await limite(req, env, 'pedido', 10, 60);
-  const d = await todos(env.DB), p = { ...DEF, ...d.config.custos }, code = hex(crypto.getRandomValues(new Uint8Array(4))).toUpperCase();
-  const base = { client, contact, obs, code, site: true, due: '', markup: p.markup, p, status: 'novo', at: Date.now(), doneAt: null };
+  const d = await todos(env.DB);
+  if (b.retirar === true && !d.config.loja?.retirada) throw new Erro(400, 'A retirada não está disponível. Informe o endereço de entrega.');
+  const end = b.retirar === true ? 'Retirada' : [rua, num, comp, bairro, `${cid} - ${uf}`, `CEP ${cep.slice(0, 5)}-${cep.slice(5)}`].filter(Boolean).join(', ');
+  const p = { ...DEF, ...d.config.custos }, code = hex(crypto.getRandomValues(new Uint8Array(4))).toUpperCase();
+  const base = { client, contact, end, obs, code, site: true, due: '', markup: p.markup, p, status: 'novo', at: Date.now(), doneAt: null };
   const vistos = new Set(), docs = itens.map(i => {
     const y = typeof i?.id === 'string' && Object.hasOwn(d.pecas, i.id) ? d.pecas[i.id] : null, q = i?.qtd, cor = i?.cor || '', ops = y ? cores(y, d) : [];
     if (!y?.pub || vistos.has(i.id + '|' + cor) || (ops.length ? !ops.includes(cor) : cor)) throw new Erro(409, 'Uma das peças não está mais disponível. Atualize a página.');
