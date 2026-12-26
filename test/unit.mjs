@@ -17,7 +17,7 @@ const api = async (m, u, b) => { const r = await worker.fetch(new Request('https
 assert.equal((await api('POST', '/api/login', { senha: env.ADMIN_PASSWORD })).status, 200);
 for (const n of ['novo', 'velho']) assert.equal((await api('POST', '/api/admin/avisos', { endpoint: 'https://push.test/' + n })).status, 200);
 assert.equal((await api('POST', '/api/admin/avisos', { endpoint: 'http://x' })).status, 400);
-assert.equal((await api('POST', '/api/pedidos', { nome: 'A', whats: '11955550100', medida: 'x', endereco: { cep: '01001000', rua: 'R', num: '1', bairro: 'B', cid: 'C', uf: 'SP' } })).status, 201);
+assert.equal((await api('POST', '/api/pedidos', { nome: 'Ana Teste', email: 'a@b.co', confirmou: true, whats: '11955550100', medida: 'x', endereco: { cep: '01001000', rua: 'R', num: '1', bairro: 'B', cid: 'C', uf: 'SP' } })).status, 201);
 await Promise.all(espera); assert.equal(envios.length, 2);
 const [, t, pub] = /^vapid t=(.+), k=(.+)$/.exec(envios[0][1].headers.Authorization), [h, c, a] = t.split('.'), B = x => Buffer.from(x, 'base64url');
 const key = await crypto.subtle.importKey('raw', B(pub), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);

@@ -135,10 +135,12 @@ async function novoPedido(req, env, ctx) {
   const b = await corpo(req, 20000);
   if (b.site) return json({ codigo: 'OK' }); // campo invisível: só robôs preenchem
   const txt = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
-  const client = txt(b.nome, 120), contact = txt(b.whats, 30).replace(/\D/g, ''), obs = txt(b.obs, 1000), medida = txt(b.medida, 2000);
+  const client = txt(b.nome, 120).replace(/\s+/g, ' '), contact = txt(b.whats, 30).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''), email = txt(b.email, 120), partes = client.split(' '), obs = txt(b.obs, 1000), medida = txt(b.medida, 2000);
   const itens = Array.isArray(b.itens) ? b.itens : [];
-  if (!client) throw new Erro(400, 'Informe seu nome.');
-  if (contact.length < 10 || contact.length > 13) throw new Erro(400, 'Informe o WhatsApp com DDD.');
+  if (partes.length < 2 || [partes[0], partes.at(-1)].some(x => x.length < 2) || !/^[\p{L}\p{M}'’. -]+$/u.test(client)) throw new Erro(400, 'Informe seu nome completo, com sobrenome.');
+  if (!/^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(contact)) throw new Erro(400, 'Confira o WhatsApp, com DDD.');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Erro(400, 'Confira o e-mail.');
+  if (b.confirmou !== true) throw new Erro(400, 'Marque que você conferiu o pedido.');
   if (!itens.length && !medida) throw new Erro(400, 'Escolha uma peça ou descreva o que precisa.');
   if (itens.length > 30) throw new Erro(400, 'São no máximo 30 peças diferentes por pedido.');
   const e = b.endereco || {}, cep = txt(e.cep, 10).replace(/\D/g, ''), uf = txt(e.uf, 2);
@@ -149,7 +151,7 @@ async function novoPedido(req, env, ctx) {
   if (b.retirar === true && !d.config.loja?.retirada) throw new Erro(400, 'A retirada não está disponível. Informe o endereço de entrega.');
   const end = b.retirar === true ? 'Retirada' : [rua, num, comp, bairro, `${cid} - ${uf}`, `CEP ${cep.slice(0, 5)}-${cep.slice(5)}`].filter(Boolean).join(', ');
   const p = { ...DEF, ...d.config.custos }, code = hex(crypto.getRandomValues(new Uint8Array(4))).toUpperCase();
-  const base = { client, contact, end, obs, code, site: true, due: '', markup: p.markup, p, status: 'novo', at: Date.now(), doneAt: null };
+  const base = { client, contact, email, end, obs, code, site: true, due: '', markup: p.markup, p, status: 'novo', at: Date.now(), doneAt: null };
   const vistos = new Set(), docs = itens.map(i => {
     const y = typeof i?.id === 'string' && Object.hasOwn(d.pecas, i.id) ? d.pecas[i.id] : null, q = i?.qtd, cor = i?.cor || '', ops = y ? cores(y, d) : [];
     if (!y?.pub || vistos.has(i.id + '|' + cor) || (ops.length ? !ops.includes(cor) : cor)) throw new Erro(409, 'Uma das peças não está mais disponível. Atualize a página.');

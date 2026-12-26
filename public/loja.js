@@ -49,10 +49,16 @@ $('e-cep').oninput = async () => {
   $('cepT').textContent = 'Endereço encontrado. Confira e coloque o número.'; ($('e-rua').value ? $('e-num') : $('e-rua')).focus();
 };
 const endereco = () => entrega() ? Object.fromEntries(['cep', 'rua', 'num', 'comp', 'bairro', 'cid', 'uf'].map(k => [k, $('e-' + k).value])) : null;
+const nomeOk = v => { const p = v.trim().split(/\s+/); return p.length > 1 && [p[0], p.at(-1)].every(x => x.length > 1) && /^[\p{L}\p{M}'’. -]+$/u.test(v.trim()); };
+const fone = v => { const d = v.replace(/\D/g, ''); return d.length > 11 && d.startsWith('55') ? d.slice(2) : d; };
+const foneOk = d => /^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(d);
+const regra = (id, f, msg) => { const v = () => $(id).setCustomValidity(!$(id).value || f($(id).value) ? '' : msg); $(id).addEventListener('input', v); return v; };
+const validar = [regra('nm', nomeOk, 'Escreva seu nome e sobrenome, sem números.'), regra('wa', v => foneOk(fone(v)), 'Confira o número: DDD e WhatsApp, como (11) 91234-5678.'), regra('e-cep', v => v.replace(/\D/g, '').length === 8, 'O CEP tem 8 números.')];
+$('wa').addEventListener('blur', () => { const d = fone($('wa').value); if (foneOk(d)) $('wa').value = `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}`; });
 $('fp').onsubmit = async e => {
-  e.preventDefault(); $('env').disabled = true; $('er').textContent = '';
+  e.preventDefault(); validar.forEach(f => f()); if (!$('fp').reportValidity()) return; $('env').disabled = true; $('er').textContent = '';
   try {
-    const r = await fetch('/api/pedidos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nome: $('nm').value, whats: $('wa').value, obs: $('ob').value, retirar: !entrega(), endereco: endereco(), site: $('hp').value, medida: car.medida, itens: itens().map(p => ({ id: p.id, cor: p.cor, qtd: car.itens[p.k], preco: p.preco })) }) });
+    const r = await fetch('/api/pedidos', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nome: $('nm').value, email: $('em').value, confirmou: $('cf').checked, whats: $('wa').value, obs: $('ob').value, retirar: !entrega(), endereco: endereco(), site: $('hp').value, medida: car.medida, itens: itens().map(p => ({ id: p.id, cor: p.cor, qtd: car.itens[p.k], preco: p.preco })) }) });
     const j = await r.json();
     if (!r.ok) { if (r.status === 409) { await carregar(); carrinho(); } $('er').textContent = r.status === 409 ? 'O catálogo mudou. Confira os itens e os preços acima e envie de novo.' : j.erro; return; }
     car = { itens: {}, medida: '' }; guardar(); $('fp').reset(); $('ft').onchange(); cepLido = ''; $('fp').hidden = true;
