@@ -11,10 +11,11 @@ const itens = () => linhas().filter(p => car.itens[p.k] > 0);
 const prazo = t => t ? 'Material disponível' : 'Material sob encomenda, prazo a confirmar';
 const contar = () => $('n').textContent = itens().reduce((s, p) => s + car.itens[p.k], 0) + (car.medida ? 1 : 0);
 
+const nota = p => p.nota.toLocaleString('pt-BR', { minimumFractionDigits: 1 }), estrelas = n => `<span class="st" role="img" aria-label="${n} de 5 estrelas">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`;
 function catalogo() {
-  $('pecas').innerHTML = pecas.map(p => `<article class="pc">${p.foto ? `<img loading="lazy" src="/foto/${esc(p.id)}?v=${esc(p.foto)}" alt="${esc(p.nome)}">`
+  $('pecas').innerHTML = pecas.map(p => `<article class="pc">${p.foto ? `<button class="ver" data-ver="${esc(p.id)}" aria-label="Ampliar foto de ${esc(p.nome)}"><img loading="lazy" src="/foto/${esc(p.id)}?v=${esc(p.foto)}" alt="${esc(p.nome)}"></button>`
     : `<svg class="sem" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6 90 28V72L50 94 10 72V28Z" fill="${cor(p.cores[0])}"/><path d="M50 50 90 28V72L50 94Z" fill="#000" opacity=".28"/><path d="M50 6 90 28 50 50 10 28Z" fill="#fff" opacity=".3"/></svg>`}
-    <h3>${esc(p.nome)}</h3>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}${p.opcoes.length ? `<label>Cor<select data-cor="${esc(p.id)}">${p.opcoes.map(o => `<option value="${esc(o.id)}">${esc(o.nome)}</option>`).join('')}</select></label>` : ''}<p class="s">${prazo((p.opcoes[0] || p).temMaterial)}</p><strong>${brl((p.opcoes[0] || p).preco)}</strong><button class="p" data-add="${esc(p.id)}">Adicionar</button></article>`).join('')
+    <h3>${esc(p.nome)}</h3><button class="av" data-av="${esc(p.id)}">${p.votos ? `<span class="st" aria-hidden="true">★</span>&nbsp;${nota(p)} (${p.votos})` : 'Avaliar esta peça'}</button>${p.desc ? `<p>${esc(p.desc)}</p>` : ''}${p.opcoes.length ? `<label>Cor<select data-cor="${esc(p.id)}">${p.opcoes.map(o => `<option value="${esc(o.id)}">${esc(o.nome)}</option>`).join('')}</select></label>` : ''}<p class="s">${prazo((p.opcoes[0] || p).temMaterial)}</p><strong>${brl((p.opcoes[0] || p).preco)}</strong><button class="p" data-add="${esc(p.id)}">Adicionar</button></article>`).join('')
     || '<p>O catálogo está sendo montado. Você já pode pedir uma peça sob medida logo abaixo.</p>';
   $('bp').hidden = !pecas.length; filtrar();
 }
@@ -26,6 +27,30 @@ function filtrar() {
   $('bn').hidden = !q.length || n > 0; $('bn').innerHTML = $('bn').hidden ? '' : 'Nenhuma peça encontrada. Tente outra palavra ou <a href="#medida">peça sob medida</a>.';
 }
 $('bp').oninput = filtrar;
+// Foto ampliada e avaliações de uma peça.
+const lembrar = c => { try { localStorage.setItem('codigo', c); } catch {} };
+function detalhe(id, ir, aviso = '') {
+  const p = pecas.find(x => x.id === id), d = $('det'); if (!p) return;
+  let cod = ''; try { cod = localStorage.getItem('codigo') || ''; } catch {}
+  d.innerHTML = `<div class="row sp" style="flex-wrap:nowrap"><h2 id="dn">${esc(p.nome)}</h2><button id="df">Fechar</button></div>${p.foto ? `<button class="zoom" id="zo" aria-label="Aproximar ou afastar a foto"><img src="/foto/${esc(p.id)}?v=${esc(p.foto)}" alt="${esc(p.nome)}"></button><p class="s" style="margin-top:6px">Toque na foto para aproximar e arraste para ver os detalhes.</p>` : ''}
+    <h3 id="avs" style="margin:24px 0 12px">${p.votos ? `Avaliações: ${nota(p)} de 5 (${p.votos})` : 'Ainda sem avaliações'}</h3>${p.avaliacoes.map(a => `<div class="avl">${estrelas(a.nota)} <b>${esc(a.nome)}</b> <span class="s">${new Date(a.em).toLocaleDateString('pt-BR')}</span>${a.texto ? `<p>${esc(a.texto)}</p>` : ''}</div>`).join('')}
+    ${aviso ? `<p id="avok" role="status" style="margin-top:14px"><b>${aviso}</b></p>` : `<form id="fa"><h3>Comprou esta peça? Avalie</h3><fieldset><legend>Sua nota</legend><div class="es">${[1, 2, 3, 4, 5].map(n => `<label>★<input type="radio" name="nota" value="${n}" required aria-label="${n} ${n > 1 ? 'estrelas' : 'estrela'}"></label>`).join('')}</div></fieldset><label>Comentário (opcional)<textarea id="at" rows="3" maxlength="500"></textarea></label><label>Código do pedido<input id="ak" maxlength="8" autocomplete="off" autocapitalize="characters" required value="${esc(cod)}"></label><p class="s">O código aparece no fim da compra. Dá para avaliar depois da entrega. Na loja aparecem só seu primeiro nome e a inicial do sobrenome.</p><p id="ae" class="bad" role="alert"></p><button class="p">Enviar avaliação</button></form>`}`;
+  $('df').onclick = () => d.close();
+  if ($('zo')) $('zo').onclick = e => { const z = $('zo'), r = z.getBoundingClientRect(), x = e.clientX ? (e.clientX - r.left) / r.width : .5, y = e.clientY ? (e.clientY - r.top) / r.height : .5; z.classList.toggle('z'); z.scrollTo(x * (z.scrollWidth - z.clientWidth), y * (z.scrollHeight - z.clientHeight)); };
+  if ($('fa')) {
+    $('fa').onchange = e => { if (e.target.name === 'nota') $('fa').querySelectorAll('.es label').forEach((l, i) => l.classList.toggle('on', i < +e.target.value)); };
+    $('fa').onsubmit = async e => {
+      e.preventDefault(); const b = $('fa').querySelector('button'), er = $('ae'), codigo = $('ak').value.trim().toUpperCase(); b.disabled = true; er.textContent = '';
+      try {
+        const r = await fetch('/api/avaliacoes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ peca: id, codigo, nota: +$('fa').querySelector(':checked').value, texto: $('at').value }) });
+        if (!r.ok) { er.textContent = (await r.json()).erro; return; }
+        lembrar(codigo); await carregar().catch(() => {}); if (d.open) detalhe(id, true, 'Obrigado! Sua avaliação já está na loja.');
+      } catch { er.textContent = 'Sem conexão. Tente de novo.'; } finally { b.disabled = false; }
+    };
+  }
+  if (!d.open) d.showModal(); d.scrollTop = 0; if (ir) $(aviso ? 'avok' : 'avs').scrollIntoView({ block: aviso ? 'center' : 'start' });
+}
+$('det').onclick = e => { if (e.target === $('det')) $('det').close(); };
 function carrinho() {
   const l = itens();
   $('corpo').innerHTML = l.map(p => `<div class="it"><div><b>${esc(p.nome)}</b><div class="s">${brl(p.preco)} cada</div></div><input type="number" min="1" max="500" step="1" inputmode="numeric" value="${car.itens[p.k]}" data-q="${esc(p.k)}" aria-label="Quantidade de ${esc(p.nome)}"><button class="lk" data-rm="${esc(p.k)}">Remover</button></div>`).join('')
@@ -36,7 +61,7 @@ function carrinho() {
 const total = () => { if ($('tt')) $('tt').textContent = brl(itens().reduce((s, p) => s + Math.round(p.preco * car.itens[p.k] * 100) / 100, 0)); };
 const abrir = () => { carrinho(); $('car').showModal(); };
 $('abrir').onclick = abrir; $('fechar').onclick = () => $('car').close();
-$('pecas').onclick = e => { let id = e.target.dataset.add; if (id) { const c = e.target.closest('.pc').querySelector('select'); if (c) id += '|' + c.value; car.itens[id] = Math.min(500, (car.itens[id] || 0) + 1); guardar(); abrir(); } };
+$('pecas').onclick = e => { const v = e.target.closest('[data-ver],[data-av]'); if (v) return detalhe(v.dataset.ver || v.dataset.av, !!v.dataset.av); let id = e.target.dataset.add; if (id) { const c = e.target.closest('.pc').querySelector('select'); if (c) id += '|' + c.value; car.itens[id] = Math.min(500, (car.itens[id] || 0) + 1); guardar(); abrir(); } };
 $('pecas').onchange = e => { const o = pecas.find(p => p.id === e.target.dataset.cor)?.opcoes.find(o => o.id === e.target.value), a = e.target.closest('.pc'); if (o) { a.querySelector('.s').textContent = prazo(o.temMaterial); a.querySelector('strong').textContent = brl(o.preco); } };
 $('corpo').onclick = e => { const id = e.target.dataset.rm; if (id === undefined) return; if (id) delete car.itens[id]; else car.medida = ''; guardar(); carrinho(); };
 $('corpo').onchange = $('corpo').oninput = e => { const id = e.target.dataset.q; if (!id) return; const n = parseInt(e.target.value, 10); if (e.type === 'change') e.target.value = Math.max(1, Math.min(500, n || 1)); if (n || e.type === 'change') { car.itens[id] = Math.max(1, Math.min(500, n || 1)); guardar(); total(); } };
@@ -68,8 +93,8 @@ $('wa').addEventListener('blur', () => { const d = fone($('wa').value); if (fone
 let pg = null; try { pg = JSON.parse(localStorage.getItem('pendente')); } catch {}
 const pendente = v => { pg = v; try { v ? localStorage.setItem('pendente', JSON.stringify(v)) : localStorage.removeItem('pendente'); } catch {} $('pend').hidden = !v; };
 $('pend').hidden = !pg;
-const analise = codigo => { $('fp').hidden = true; $('corpo').innerHTML = `<h3 id="ok">Comprovante enviado para análise</h3><p style="margin-top:10px">Código <b>${esc(codigo)}</b>. Vamos conferir o pagamento. Se ele não for encontrado, o pedido não será produzido.</p>`; };
-const recebido = (codigo, pago) => { $('fp').hidden = true; $('corpo').innerHTML = `<h3 id="ok">Pedido recebido</h3><p style="margin-top:10px">Seu código é <b>${esc(codigo)}</b>. ${pago ? 'Vamos conferir o pagamento e chamar' : 'Vamos chamar'} você no WhatsApp para confirmar prazo e entrega${pago ? '' : ' e combinar o pagamento'}.</p>`; };
+const analise = codigo => { lembrar(codigo); $('fp').hidden = true; $('corpo').innerHTML = `<h3 id="ok">Comprovante enviado para análise</h3><p style="margin-top:10px">Código <b>${esc(codigo)}</b>. Vamos conferir o pagamento. Se ele não for encontrado, o pedido não será produzido.</p>`; };
+const recebido = (codigo, pago) => { lembrar(codigo); $('fp').hidden = true; $('corpo').innerHTML = `<h3 id="ok">Pedido recebido</h3><p style="margin-top:10px">Seu código é <b>${esc(codigo)}</b>. ${pago ? 'Vamos conferir o pagamento e chamar' : 'Vamos chamar'} você no WhatsApp para confirmar prazo e entrega${pago ? '' : ' e combinar o pagamento'}.</p>`; };
 const jpeg = async f => {
   const i = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(i.width, i.height)), c = document.createElement('canvas');
   c.width = i.width * k; c.height = i.height * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height);
@@ -128,4 +153,4 @@ async function carregar() {
   comPix = d.pix;
   catalogo(); contar();
 }
-carregar().catch(() => { $('pecas').innerHTML = '<p>Não foi possível carregar as peças. Atualize a página para tentar de novo.</p>'; });
+carregar().then(() => { const q = new URLSearchParams(location.search), c = q.get('avaliar'); if (/^[0-9A-F]{8}$/i.test(c || '')) { lembrar(c.toUpperCase()); history.replaceState(null, '', '/'); detalhe(q.get('peca'), true); } }).catch(() => { $('pecas').innerHTML = '<p>Não foi possível carregar as peças. Atualize a página para tentar de novo.</p>'; });

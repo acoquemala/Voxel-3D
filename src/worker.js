@@ -1,6 +1,6 @@
 // API da loja. O navegador do cliente nunca recebe custos, estoque nem dados de outros pedidos.
 const DEF = { kwh: 0.95, watts: 120, wear: 1.5, rate: 25, loss: 5, markup: 100, bon: 1 };
-const DOC = /^((materiais|pedidos|pecas)\/[\w-]{1,64}|config\/(custos|loja))$/;
+const DOC = /^((materiais|pedidos|pecas|avaliacoes)\/[\w-]{1,64}|config\/(custos|loja))$/;
 const r2 = n => Math.round(n * 100) / 100;
 const json = (o, status = 200, h = {}) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store', ...h } });
 class Erro extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -24,7 +24,7 @@ const schema = async db => { if (pronto) return; await db.batch([
 const versao = async db => String((await db.prepare("SELECT valor FROM segredos WHERE nome = 'versao'").first()).valor);
 
 async function todos(db) {
-  const out = { materiais: {}, pedidos: {}, pecas: {}, config: {} };
+  const out = { materiais: {}, pedidos: {}, pecas: {}, avaliacoes: {}, config: {} };
   for (const r of (await db.prepare('SELECT path, data FROM docs ORDER BY path').all()).results) {
     const [c, id] = r.path.split('/');
     out[c][id] = JSON.parse(r.data);
@@ -138,10 +138,15 @@ async function loja(env) {
   const v = await versao(env.DB); if (vitrine?.v === v) return json(vitrine.corpo);
   const d = await todos(env.DB), c = { ...DEF, ...d.config.custos }, l = d.config.loja || {};
   const tem = p => p.lines.every(x => livre(d, x.m) >= x.g / p.y * (1 + c.loss / 100));
+  // Só o primeiro nome e a inicial de quem comprou vão para a loja; nunca o código do pedido.
+  const notas = id => {
+    const a = Object.values(d.avaliacoes).filter(x => x.piece === id && !x.oculta).sort((x, y) => y.at - x.at);
+    return { nota: a.length ? Math.round(a.reduce((s, x) => s + x.nota, 0) / a.length * 10) / 10 : null, votos: a.length, avaliacoes: a.slice(0, 30).map(x => ({ nome: x.nome, nota: x.nota, texto: x.texto, em: x.at })) };
+  };
   const corpo = {
     nome: l.nome || '', frase: l.frase || '', whats: l.whats || '', retirada: !!l.retirada, pix: temPix(l),
     pecas: Object.entries(d.pecas).filter(([, p]) => p.pub).map(([id, p]) => ({
-      id, nome: p.name, desc: p.desc || '', preco: precoUnitario(p, d.materiais, c), foto: p.foto || null,
+      id, nome: p.name, desc: p.desc || '', preco: precoUnitario(p, d.materiais, c), foto: p.foto || null, ...notas(id),
       cores: p.lines.map(x => d.materiais[x.m]?.color).filter(Boolean),
       temMaterial: tem(p),
       opcoes: cores(p, d).map(i => { const q = comCor(p, i, d); return { id: i, nome: d.materiais[i].name, cor: d.materiais[i].color, preco: precoUnitario(q, d.materiais, c), temMaterial: tem(q) }; }),
@@ -218,6 +223,22 @@ async function comprovante(req, env, ctx, u) {
   return json({ ok: true });
 }
 
+// Só avalia quem comprou a peça e já recebeu. Uma avaliação por peça em cada pedido.
+async function avaliar(req, env) {
+  await limite(req, env, 'avaliar', 60, 60);
+  const b = await corpo(req, 5000), code = String(b.codigo || '').trim().toUpperCase(), id = String(b.peca || '');
+  const texto = typeof b.texto === 'string' ? b.texto.trim().slice(0, 500) : '';
+  if (!Number.isInteger(b.nota) || b.nota < 1 || b.nota > 5) throw new Erro(400, 'Escolha de 1 a 5 estrelas.');
+  const l = /^[0-9A-F]{8}$/.test(code) && /^[\w-]{1,55}$/.test(id) ? (await env.DB.prepare("SELECT data FROM docs WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.code') = ? AND json_extract(data, '$.piece') = ?").bind(code, id).all()).results.map(x => JSON.parse(x.data)) : [];
+  if (!l.length || !await env.DB.prepare('SELECT 1 FROM docs WHERE path = ?').bind('pecas/' + id).first()) throw new Erro(404, 'Não encontrei esta peça nesse pedido. Confira o código.');
+  const o = l.find(x => x.status === 'entregue');
+  if (!o) throw new Erro(409, 'Você poderá avaliar depois que o pedido for entregue.');
+  const n = o.client.split(' '), nome = n[0] + (n.length > 1 ? ` ${n.at(-1)[0].toUpperCase()}.` : '');
+  const r = await env.DB.prepare('INSERT OR IGNORE INTO docs (path, data) VALUES (?, ?)').bind(`avaliacoes/${code}-${id}`, JSON.stringify({ piece: id, code, nome, nota: b.nota, texto, at: Date.now() })).run();
+  if (!r.meta.changes) throw new Erro(409, 'Você já avaliou esta peça.');
+  return json({ ok: true }, 201);
+}
+
 async function rota(req, env, ctx) {
   const u = new URL(req.url), k = req.method + ' ' + u.pathname;
   // Página que não existe: leva ao painel ou à loja em vez de mostrar erro.
@@ -225,6 +246,7 @@ async function rota(req, env, ctx) {
   await schema(env.DB);
   if (k === 'GET /api/loja') return loja(env);
   if (k === 'POST /api/pedidos') return novoPedido(req, env, ctx);
+  if (k === 'POST /api/avaliacoes') return avaliar(req, env);
   if (k === 'POST /api/comprovante') return comprovante(req, env, ctx, u);
   if (req.method === 'GET' && u.pathname.startsWith('/foto/')) {
     const f = await env.DB.prepare('SELECT bytes FROM fotos WHERE id = ?').bind(u.pathname.slice(6)).first();
@@ -275,6 +297,7 @@ async function rota(req, env, ctx) {
   }
   if (req.method === 'DELETE') {
     await env.DB.batch([env.DB.prepare('DELETE FROM docs WHERE path = ?').bind(path), env.DB.prepare('DELETE FROM fotos WHERE id = ?').bind(path.startsWith('pecas/') ? path.slice(6) : ''),
+      env.DB.prepare("DELETE FROM docs WHERE path LIKE 'avaliacoes/%' AND json_extract(data, '$.piece') = ?").bind(path.startsWith('pecas/') ? path.slice(6) : ''),
       env.DB.prepare("DELETE FROM comprovantes WHERE NOT EXISTS (SELECT 1 FROM docs WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.code') = codigo)")]);
     return json({ ok: true });
   }
