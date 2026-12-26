@@ -1,6 +1,6 @@
 // Liga o painel à API da loja, com a mesma interface de dados que ele já usava.
 {
-  let dados = null, texto = '', ouvintes = [], espera = null;
+  let versao = '', dados = null, texto = '', ouvintes = [], espera = null;
   const chamar = async (metodo, url, corpo, tipo = 'application/json') => {
     const r = await fetch(url, { method: metodo, headers: corpo === undefined ? {} : { 'Content-Type': tipo }, body: corpo === undefined ? undefined : tipo === 'application/json' ? JSON.stringify(corpo) : corpo });
     const j = await r.json().catch(() => ({}));
@@ -20,7 +20,8 @@
   });
   const com = async f => { for (;;) try { return await f(); } catch (e) { if (e.status !== 401) throw e; await entrar(); } };
   const ler = async () => {
-    const j = await com(() => chamar('GET', '/api/admin/docs')), t = JSON.stringify(j);
+    const j = await com(() => chamar('GET', '/api/admin/docs?v=' + versao)); if (j.igual) return;
+    versao = j.v; delete j.v; const t = JSON.stringify(j);
     if (t !== texto) { texto = t; dados = j; ouvintes.forEach(f => f()); }
   };
   const foto = p => { const [c, id] = p.split('/'), v = dados[c][id]; return { id, exists: !!v, data: () => v && { ...v }, metadata: { fromCache: false } }; };

@@ -5,8 +5,10 @@ const r2 = n => Math.round(n * 100) / 100;
 const json = (o, status = 200, h = {}) => Response.json(o, { status, headers: { 'Cache-Control': 'no-store', ...h } });
 class Erro extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
-let pronto;
-const schema = db => pronto ??= db.batch([
+// Guarda só o resultado, nunca a promessa: se o pedido que a criou for cancelado, os outros ficariam presos.
+let pronto = false;
+const SOBE = "UPDATE segredos SET valor = CAST(valor AS INTEGER) + 1 WHERE nome = 'versao'";
+const schema = async db => { if (pronto) return; await db.batch([
   db.prepare('CREATE TABLE IF NOT EXISTS docs (path TEXT PRIMARY KEY, data TEXT NOT NULL)'),
   db.prepare('CREATE TABLE IF NOT EXISTS fotos (id TEXT PRIMARY KEY, bytes BLOB NOT NULL)'),
   db.prepare('CREATE TABLE IF NOT EXISTS uso (chave TEXT NOT NULL, em INTEGER NOT NULL)'),
@@ -14,7 +16,12 @@ const schema = db => pronto ??= db.batch([
   db.prepare('CREATE TABLE IF NOT EXISTS comprovantes (codigo TEXT PRIMARY KEY, tipo TEXT NOT NULL, bytes BLOB NOT NULL)'),
   db.prepare('CREATE TABLE IF NOT EXISTS segredos (nome TEXT PRIMARY KEY, valor TEXT NOT NULL)'),
   db.prepare('CREATE INDEX IF NOT EXISTS uso_i ON uso (chave, em)'),
-]).catch(e => { pronto = null; throw e; });
+  db.prepare('CREATE INDEX IF NOT EXISTS uso_em ON uso (em)'),
+  // Número que muda a cada gravação: evita reler o banco inteiro quando nada mudou.
+  db.prepare("INSERT OR IGNORE INTO segredos VALUES ('versao', '1')"),
+  ...['INSERT', 'UPDATE', 'DELETE'].map(a => db.prepare(`CREATE TRIGGER IF NOT EXISTS docs_${a} AFTER ${a} ON docs BEGIN ${SOBE}; END`)),
+]); pronto = true; };
+const versao = async db => String((await db.prepare("SELECT valor FROM segredos WHERE nome = 'versao'").first()).valor);
 
 async function todos(db) {
   const out = { materiais: {}, pedidos: {}, pecas: {}, config: {} };
@@ -35,8 +42,14 @@ async function hmac(chave, texto) {
 const igual = (a, b) => { let d = a.length ^ b.length; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i % b.length); return d === 0; };
 const senha = env => { if ((env.ADMIN_PASSWORD || '').length < 12) throw new Erro(503, 'Defina ADMIN_PASSWORD com pelo menos 12 caracteres na hospedagem.'); return env.ADMIN_PASSWORD; };
 
+// Em IPv6 cada casa recebe uma faixa /64 inteira: conta a faixa, não o endereço.
+export const faixa = ip => {
+  if (!ip.includes(':')) return ip;
+  const [a, b] = ip.split('::'), e = a ? a.split(':') : [], d = b ? b.split(':') : [];
+  return (b === undefined ? e : [...e, ...Array(Math.max(0, 8 - e.length - d.length)).fill('0'), ...d]).slice(0, 4).map(x => parseInt(x, 16) || 0).join(':');
+};
 async function limite(req, env, tipo, max, min) {
-  const chave = await hmac(senha(env), tipo + (req.headers.get('CF-Connecting-IP') || 'local')), agora = Date.now();
+  const chave = await hmac(senha(env), tipo + faixa(req.headers.get('CF-Connecting-IP') || 'local')), agora = Date.now();
   await env.DB.batch([
     env.DB.prepare('DELETE FROM uso WHERE em < ?').bind(agora - 864e5),
     env.DB.prepare('INSERT INTO uso VALUES (?, ?)').bind(chave, agora),
@@ -120,10 +133,12 @@ async function avisar(env, origem) {
 
 const temPix = l => !!(l.pixChave && l.pixNome && l.pixCidade);
 
+let vitrine = null;
 async function loja(env) {
+  const v = await versao(env.DB); if (vitrine?.v === v) return json(vitrine.corpo);
   const d = await todos(env.DB), c = { ...DEF, ...d.config.custos }, l = d.config.loja || {};
   const tem = p => p.lines.every(x => livre(d, x.m) >= x.g / p.y * (1 + c.loss / 100));
-  return json({
+  const corpo = {
     nome: l.nome || '', frase: l.frase || '', whats: l.whats || '', retirada: !!l.retirada, pix: temPix(l),
     pecas: Object.entries(d.pecas).filter(([, p]) => p.pub).map(([id, p]) => ({
       id, nome: p.name, desc: p.desc || '', preco: precoUnitario(p, d.materiais, c), foto: p.foto || null,
@@ -131,12 +146,14 @@ async function loja(env) {
       temMaterial: tem(p),
       opcoes: cores(p, d).map(i => { const q = comCor(p, i, d); return { id: i, nome: d.materiais[i].name, cor: d.materiais[i].color, preco: precoUnitario(q, d.materiais, c), temMaterial: tem(q) }; }),
     })),
-  });
+  };
+  vitrine = { v, corpo };
+  return json(corpo);
 }
 
 async function novoPedido(req, env, ctx) {
   const b = await corpo(req, 20000);
-  if (b.site) return json({ codigo: 'OK' }); // campo invisível: só robôs preenchem
+  if (b.site) throw new Erro(400, 'Não foi possível enviar. Atualize a página e tente de novo.'); // campo invisível: só robôs preenchem
   const txt = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
   const client = txt(b.nome, 120).replace(/\s+/g, ' '), contact = txt(b.whats, 30).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''), email = txt(b.email, 120), partes = client.split(' '), obs = txt(b.obs, 1000), medida = txt(b.medida, 2000);
   const itens = Array.isArray(b.itens) ? b.itens : [];
@@ -166,7 +183,7 @@ async function novoPedido(req, env, ctx) {
     return { ...base, piece: i.id, item: x.name + (cor ? ` (${d.materiais[cor].name})` : ''), qty: q, h: x.h / x.y, min: x.min * q, extra: x.extra * q, unit, manual: r2(unit * q),
       lines: x.lines.map(l => ({ m: l.m, n: l.n, g: l.g / x.y, kg: d.materiais[l.m]?.kg || 0 })) };
   });
-  if (medida) docs.push({ ...base, piece: '', item: 'Peça sob medida', obs: medida, qty: 1, h: 0, min: 0, extra: 0, manual: null, lines: [] });
+  if (medida) docs.push({ ...base, piece: '', item: 'Peça sob medida', obs: medida + (obs && !itens.length ? '\n\nObservações: ' + obs : ''), qty: 1, h: 0, min: 0, extra: 0, manual: null, lines: [] });
   const total = r2(docs.reduce((s, o) => s + (o.manual || 0), 0)), l = d.config.loja || {}, pagar = total > 0 && temPix(l);
   // Com Pix, o pedido fica escondido até o cliente enviar o comprovante. Abandonados somem após 30 dias.
   if (pagar) docs.forEach(o => { o.status = 'aguardando'; o.pagar = total; });
@@ -185,12 +202,17 @@ async function comprovante(req, env, ctx, u) {
   const tipo = b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : String.fromCharCode(...b.slice(0, 5)) === '%PDF-' ? 'application/pdf' : null;
   if (!tipo || b.length > 1500000) throw new Erro(400, 'Envie uma foto, um print ou um PDF de até 1,5 MB.');
   const alvo = "path LIKE 'pedidos/%' AND json_extract(data, '$.code') = ? AND json_extract(data, '$.status') = 'aguardando'";
-  if (!await env.DB.prepare(`SELECT 1 FROM docs WHERE ${alvo}`).bind(code).first()) throw new Erro(409, 'O comprovante deste pedido já foi recebido.');
+  const st = await env.DB.prepare("SELECT json_extract(data, '$.status') s FROM docs WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.code') = ?").bind(code).all(), vivos = st.results.filter(x => x.s !== 'cancelado');
+  if (!vivos.length) throw new Erro(410, 'Este pedido não existe mais. Se você já pagou, fale com a loja pelo WhatsApp e mande o comprovante.');
+  if (!vivos.some(x => x.s === 'aguardando')) throw new Erro(409, 'O comprovante deste pedido já foi recebido.');
+  // O banco grátis tem 500 MB: comprovantes nunca podem ocupar o espaço dos pedidos.
+  if (st.meta?.size_after > 4e8) throw new Erro(507, 'Não consegui guardar o arquivo. Mande o comprovante para a loja pelo WhatsApp.');
+  const hash = hex(await crypto.subtle.digest('SHA-256', b));
   // Leitura automática falhou: guarda para o dono analisar, sem dar o pedido como recebido.
   const lido = u.searchParams.get('lido') === '1';
   await env.DB.batch([
-    env.DB.prepare('INSERT OR REPLACE INTO comprovantes VALUES (?, ?, ?)').bind(code, tipo, b),
-    env.DB.prepare(`UPDATE docs SET data = json_set(json_remove(data, '$.chk'), '$.status', '${lido ? 'novo' : 'aguardando'}', '$.comp', 1) WHERE ${alvo}`).bind(code),
+    env.DB.prepare(`INSERT OR REPLACE INTO comprovantes SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM docs WHERE ${alvo.replace('?', '?1')})`).bind(code, tipo, b),
+    env.DB.prepare(`UPDATE docs SET data = json_set(json_remove(data, '$.chk'), '$.status', '${lido ? 'novo' : 'aguardando'}', '$.comp', ?, '$.hash', ?) WHERE ${alvo}`).bind(Date.now(), hash, code),
   ]);
   if (lido) ctx.waitUntil(avisar(env, u.origin));
   return json({ ok: true });
@@ -220,7 +242,10 @@ async function rota(req, env, ctx) {
   if (!u.pathname.startsWith('/api/admin/')) throw new Erro(404, 'Não encontrado.');
   if (!await logado(req, env)) throw new Erro(401, 'Entre com sua senha.');
   if (k === 'POST /api/admin/sair') { await corpo(req); return json({ ok: true }, 200, cookie('', 0)); }
-  if (k === 'GET /api/admin/docs') return json(await todos(env.DB));
+  if (k === 'GET /api/admin/docs') {
+    const v = await versao(env.DB);
+    return json(u.searchParams.get('v') === v ? { igual: true } : { ...await todos(env.DB), v });
+  }
   if (k.startsWith('GET /api/admin/comprovante/')) {
     const c = await env.DB.prepare('SELECT tipo, bytes FROM comprovantes WHERE codigo = ?').bind(u.pathname.split('/').pop()).first();
     if (!c) throw new Erro(404, 'Comprovante não encontrado.');
