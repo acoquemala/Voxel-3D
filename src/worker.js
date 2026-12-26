@@ -10,6 +10,8 @@ const schema = db => pronto ??= db.batch([
   db.prepare('CREATE TABLE IF NOT EXISTS docs (path TEXT PRIMARY KEY, data TEXT NOT NULL)'),
   db.prepare('CREATE TABLE IF NOT EXISTS fotos (id TEXT PRIMARY KEY, bytes BLOB NOT NULL)'),
   db.prepare('CREATE TABLE IF NOT EXISTS uso (chave TEXT NOT NULL, em INTEGER NOT NULL)'),
+  db.prepare('CREATE TABLE IF NOT EXISTS avisos (endpoint TEXT PRIMARY KEY)'),
+  db.prepare('CREATE TABLE IF NOT EXISTS segredos (nome TEXT PRIMARY KEY, valor TEXT NOT NULL)'),
   db.prepare('CREATE INDEX IF NOT EXISTS uso_i ON uso (chave, em)'),
 ]).catch(e => { pronto = null; throw e; });
 
@@ -68,19 +70,66 @@ function livre(d, id) {
   return g;
 }
 
+// A cor escolhida troca o primeiro material da peça.
+const cores = (p, d) => (p.cores || []).filter(i => d.materiais[i]);
+const comCor = (p, cor, d) => cor ? { ...p, lines: p.lines.map((l, i) => i ? l : { ...l, m: cor, n: d.materiais[cor].name }) } : p;
+
+// Pix copia e cola (BR Code estático do Banco Central).
+export function pix({ chave, nome, cidade, valor, id }) {
+  const f = (n, v) => n + String(v.length).padStart(2, '0') + v;
+  const lim = (v, n) => (v || '').normalize('NFD').replace(/[^A-Za-z0-9 ]/g, '').toUpperCase().slice(0, n).trim();
+  const t = '000201' + f('26', f('00', 'br.gov.bcb.pix') + f('01', chave)) + '52040000' + '5303986' + f('54', valor.toFixed(2)) + '5802BR'
+    + f('59', lim(nome, 25)) + f('60', lim(cidade, 15)) + f('62', f('05', id)) + '6304';
+  let c = 0xffff;
+  for (const x of enc.encode(t)) { c ^= x << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000 ? c << 1 ^ 0x1021 : c << 1) & 0xffff; }
+  return t + c.toString(16).toUpperCase().padStart(4, '0');
+}
+
+// Avisos no aparelho do dono (Web Push sem conteúdo: nenhum dado do cliente passa pelo serviço de avisos).
+const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const ALG = { name: 'ECDSA', namedCurve: 'P-256' };
+async function vapid(env) {
+  const ler = () => env.DB.prepare("SELECT valor FROM segredos WHERE nome = 'vapid'").first();
+  let r = await ler();
+  if (!r) {
+    const k = await crypto.subtle.generateKey(ALG, true, ['sign', 'verify']);
+    await env.DB.prepare("INSERT OR IGNORE INTO segredos VALUES ('vapid', ?)").bind(JSON.stringify({ jwk: await crypto.subtle.exportKey('jwk', k.privateKey), pub: b64(await crypto.subtle.exportKey('raw', k.publicKey)) })).run();
+    r = await ler();
+  }
+  return JSON.parse(r.valor);
+}
+async function avisar(env, origem) {
+  const l = (await env.DB.prepare('SELECT endpoint FROM avisos').all()).results;
+  if (!l.length) return 0;
+  const v = await vapid(env), chave = await crypto.subtle.importKey('jwk', v.jwk, ALG, false, ['sign']);
+  const ok = await Promise.all(l.map(async ({ endpoint }) => {
+    try {
+      const t = [{ typ: 'JWT', alg: 'ES256' }, { aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 43200, sub: origem }].map(x => b64(enc.encode(JSON.stringify(x)))).join('.');
+      const s = b64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, chave, enc.encode(t)));
+      const r = await fetch(endpoint, { method: 'POST', headers: { Authorization: `vapid t=${t}.${s}, k=${v.pub}`, TTL: '86400', Urgency: 'high' } });
+      if (r.status === 404 || r.status === 410) await env.DB.prepare('DELETE FROM avisos WHERE endpoint = ?').bind(endpoint).run();
+      if (!r.ok) console.warn('Aviso recusado:', r.status);
+      return r.ok;
+    } catch (e) { console.warn('Aviso falhou:', e.message); return false; }
+  }));
+  return ok.filter(Boolean).length;
+}
+
 async function loja(env) {
   const d = await todos(env.DB), c = { ...DEF, ...d.config.custos }, l = d.config.loja || {};
+  const tem = p => p.lines.every(x => livre(d, x.m) >= x.g / p.y * (1 + c.loss / 100));
   return json({
     nome: l.nome || '', frase: l.frase || '', whats: l.whats || '',
     pecas: Object.entries(d.pecas).filter(([, p]) => p.pub).map(([id, p]) => ({
       id, nome: p.name, desc: p.desc || '', preco: precoUnitario(p, d.materiais, c), foto: p.foto || null,
       cores: p.lines.map(x => d.materiais[x.m]?.color).filter(Boolean),
-      temMaterial: p.lines.every(x => livre(d, x.m) >= x.g / p.y * (1 + c.loss / 100)),
+      temMaterial: tem(p),
+      opcoes: cores(p, d).map(i => { const q = comCor(p, i, d); return { id: i, nome: d.materiais[i].name, cor: d.materiais[i].color, preco: precoUnitario(q, d.materiais, c), temMaterial: tem(q) }; }),
     })),
   });
 }
 
-async function novoPedido(req, env) {
+async function novoPedido(req, env, ctx) {
   const b = await corpo(req, 20000);
   if (b.site) return json({ codigo: 'OK' }); // campo invisível: só robôs preenchem
   const txt = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
@@ -94,25 +143,28 @@ async function novoPedido(req, env) {
   const d = await todos(env.DB), p = { ...DEF, ...d.config.custos }, code = hex(crypto.getRandomValues(new Uint8Array(4))).toUpperCase();
   const base = { client, contact, obs, code, site: true, due: '', markup: p.markup, p, status: 'novo', at: Date.now(), doneAt: null };
   const vistos = new Set(), docs = itens.map(i => {
-    const x = typeof i?.id === 'string' && Object.hasOwn(d.pecas, i.id) ? d.pecas[i.id] : null, q = i?.qtd;
-    if (!x?.pub || vistos.has(i.id)) throw new Erro(409, 'Uma das peças não está mais disponível. Atualize a página.');
+    const y = typeof i?.id === 'string' && Object.hasOwn(d.pecas, i.id) ? d.pecas[i.id] : null, q = i?.qtd, cor = i?.cor || '', ops = y ? cores(y, d) : [];
+    if (!y?.pub || vistos.has(i.id + '|' + cor) || (ops.length ? !ops.includes(cor) : cor)) throw new Erro(409, 'Uma das peças não está mais disponível. Atualize a página.');
     if (!Number.isInteger(q) || q < 1 || q > 500) throw new Erro(400, 'A quantidade deve ser de 1 a 500.');
-    vistos.add(i.id);
+    vistos.add(i.id + '|' + cor);
+    const x = comCor(y, cor, d);
     const unit = precoUnitario(x, d.materiais, p);
     if (i.preco !== unit) throw new Erro(409, 'O preço de uma peça mudou. Atualize a página e confira o carrinho.');
-    return { ...base, piece: i.id, item: x.name, qty: q, h: x.h / x.y, min: x.min * q, extra: x.extra * q, unit, manual: r2(unit * q),
+    return { ...base, piece: i.id, item: x.name + (cor ? ` (${d.materiais[cor].name})` : ''), qty: q, h: x.h / x.y, min: x.min * q, extra: x.extra * q, unit, manual: r2(unit * q),
       lines: x.lines.map(l => ({ m: l.m, n: l.n, g: l.g / x.y, kg: d.materiais[l.m]?.kg || 0 })) };
   });
   if (medida) docs.push({ ...base, piece: '', item: 'Peça sob medida', obs: medida, qty: 1, h: 0, min: 0, extra: 0, manual: null, lines: [] });
   await env.DB.batch(docs.map(o => gravar(env.DB, 'pedidos/' + crypto.randomUUID(), o)));
-  return json({ codigo: code, total: r2(docs.reduce((s, o) => s + (o.manual || 0), 0)) }, 201);
+  ctx.waitUntil(avisar(env, new URL(req.url).origin));
+  const total = r2(docs.reduce((s, o) => s + (o.manual || 0), 0)), l = d.config.loja || {};
+  return json({ codigo: code, total, pix: total > 0 && l.pixChave && l.pixNome && l.pixCidade ? pix({ chave: l.pixChave, nome: l.pixNome, cidade: l.pixCidade, valor: total, id: code }) : null }, 201);
 }
 
-async function rota(req, env) {
+async function rota(req, env, ctx) {
   const u = new URL(req.url), k = req.method + ' ' + u.pathname;
   await schema(env.DB);
   if (k === 'GET /api/loja') return loja(env);
-  if (k === 'POST /api/pedidos') return novoPedido(req, env);
+  if (k === 'POST /api/pedidos') return novoPedido(req, env, ctx);
   if (req.method === 'GET' && u.pathname.startsWith('/foto/')) {
     const f = await env.DB.prepare('SELECT bytes FROM fotos WHERE id = ?').bind(u.pathname.slice(6)).first();
     if (!f) throw new Erro(404, 'Foto não encontrada.');
@@ -130,6 +182,14 @@ async function rota(req, env) {
   if (!await logado(req, env)) throw new Erro(401, 'Entre com sua senha.');
   if (k === 'POST /api/admin/sair') { await corpo(req); return json({ ok: true }, 200, cookie('', 0)); }
   if (k === 'GET /api/admin/docs') return json(await todos(env.DB));
+  if (k === 'GET /api/admin/avisos') return json({ chave: (await vapid(env)).pub });
+  if (k === 'POST /api/admin/avisos') {
+    const e = (await corpo(req, 5000)).endpoint;
+    if (typeof e !== 'string' || !/^https:\/\//.test(e) || e.length > 1500) throw new Erro(400, 'Este aparelho não aceitou os avisos.');
+    await env.DB.prepare('INSERT OR IGNORE INTO avisos VALUES (?)').bind(e).run();
+    return json({ ok: true });
+  }
+  if (k === 'POST /api/admin/avisos/teste') { await corpo(req); return json({ enviados: await avisar(env, u.origin) }); }
   if (k.startsWith('PUT /api/admin/foto/')) {
     const id = u.pathname.slice('/api/admin/foto/'.length), b = new Uint8Array(await req.arrayBuffer());
     if (!/^[\w-]{1,64}$/.test(id) || b.length > 900000 || b[0] !== 0xff || b[1] !== 0xd8) throw new Erro(400, 'Envie uma foto JPEG de até 900 KB.');
@@ -151,8 +211,8 @@ async function rota(req, env) {
   throw new Erro(405, 'Método não permitido.');
 }
 export default {
-  async fetch(req, env) {
-    try { return await rota(req, env); }
+  async fetch(req, env, ctx) {
+    try { return await rota(req, env, ctx); }
     catch (e) {
       if (e instanceof Erro) return json({ erro: e.message }, e.status);
       console.error(e); return json({ erro: 'Algo deu errado. Tente de novo.' }, 500);

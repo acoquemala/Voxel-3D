@@ -1,7 +1,8 @@
 {
-  "name": "loja3d",
+  "name": "voxel-3d",
   "main": "src/worker.js",
   "compatibility_date": "2025-10-01",
+  "keep_vars": true, // não apaga variáveis criadas no site da Cloudflare
   "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/foto/*"] },
   // Sem database_id: o wrangler cria o banco no primeiro deploy.
   "d1_databases": [{ "binding": "DB", "database_name": "loja3d" }]
