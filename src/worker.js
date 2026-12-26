@@ -149,7 +149,7 @@ async function novoPedido(req, env, ctx) {
   const e = b.endereco || {}, cep = txt(e.cep, 10).replace(/\D/g, ''), uf = txt(e.uf, 2);
   const [rua, num, comp, bairro, cid] = [[e.rua, 120], [e.num, 20], [e.comp, 80], [e.bairro, 80], [e.cid, 80]].map(([v, n]) => txt(v, n).replace(/\s+/g, ' '));
   if (b.retirar !== true && !(cep.length === 8 && rua && num && bairro && cid && / (AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO) /.test(` ${uf} `))) throw new Erro(400, 'Preencha o endereço de entrega completo, com CEP.');
-  await limite(req, env, 'pedido', 10, 60);
+  await limite(req, env, 'pedido', 100, 60);
   const d = await todos(env.DB);
   if (b.retirar === true && !d.config.loja?.retirada) throw new Erro(400, 'A retirada não está disponível. Informe o endereço de entrega.');
   const end = b.retirar === true ? 'Retirada' : [rua, num, comp, bairro, `${cid} - ${uf}`, `CEP ${cep.slice(0, 5)}-${cep.slice(5)}`].filter(Boolean).join(', ');
@@ -177,7 +177,7 @@ async function novoPedido(req, env, ctx) {
 }
 
 async function comprovante(req, env, ctx, u) {
-  await limite(req, env, 'comprovante', 15, 60);
+  await limite(req, env, 'comprovante', 100, 60);
   const code = u.searchParams.get('codigo') || '';
   if (!/^[0-9A-F]{8}$/.test(code) || !igual(await hmac(senha(env), 'comprovante' + code), u.searchParams.get('chave') || '-')) throw new Erro(403, 'Não encontrei este pedido.');
   if (+req.headers.get('Content-Length') > 1500000) throw new Erro(413, 'O arquivo é grande demais. Envie um print da tela.');

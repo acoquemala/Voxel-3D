@@ -87,6 +87,6 @@ const { chromium } = require('playwright'), assert = require('assert'), U = proc
   await c.fill('#bp', 'VÁSO'); assert.equal(await vis(), 1); await c.fill('#bp', 'zzz'); assert.equal(await vis(), 0); assert(/Nenhuma peça/.test(await c.innerText('#bn'))); await c.fill('#bp', ''); assert.equal(await vis(), tot); assert(await c.isHidden('#bn'));
   await c.setViewportSize({ width: 375, height: 850 }); await c.reload({ waitUntil: 'domcontentloaded' }); await c.waitForSelector('.pc'); await c.locator('#catalogo').scrollIntoViewIfNeeded(); await c.evaluate(() => document.querySelector('#catalogo').scrollIntoView()); await foto(c, 3);
   assert.equal(await c.evaluate(() => document.documentElement.scrollWidth), 375);
-  let u; for (let i = 0; i < 14; i++) u = (await post(ok)).status; assert.equal(u, 429);
+  { const r = []; for (let i = 0; i < 11; i++) r.push(...await Promise.all(Array.from({ length: 10 }, () => post(ok).then(x => x.status)))); const bons = r.filter(x => x === 201).length; assert(bons > 60 && bons <= 100 && r.at(-1) === 429 && r.every(x => x === 201 || x === 429), 'limite: ' + bons); }
   console.log('Tudo certo'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });
