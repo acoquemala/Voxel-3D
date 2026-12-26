@@ -11,3 +11,6 @@ Site dos clientes (`/`), painel do dono (`/admin/`) e API, em um Cloudflare Work
 ## Rodar no computador
 Crie `.dev.vars` com `ADMIN_PASSWORD=senha-de-teste-local`, depois `npm install` e `npm run dev`.
 Os testes (`npm test`) usam Playwright e precisam do banco local vazio: apague `.wrangler` antes.
+
+## Modelos prontos
+`public/modelos/` tem o 3DBenchy, em domínio público desde 2025 (NTI Group), e peças originais feitas para esta loja.
