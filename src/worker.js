@@ -225,7 +225,7 @@ async function minhaConta(env, c) {
 async function rotaConta(req, env, u) {
   const k = req.method + ' ' + u.pathname.slice('/api/conta'.length);
   if (k === 'GET ') { const c = await contaDe(req, env); return c ? minhaConta(env, c) : json({ conta: null }); }
-  if (!['POST /criar', 'POST /entrar', 'POST /sair', 'POST /nova-senha', 'POST /dados', 'POST /senha', 'POST /vincular', 'POST /excluir'].includes(k)) throw new Erro(404, 'Não encontrado.');
+  if (!['POST /criar', 'POST /entrar', 'POST /sair', 'POST /nova-senha', 'POST /dados', 'POST /senha', 'POST /vincular', 'POST /cancelar', 'POST /excluir'].includes(k)) throw new Erro(404, 'Não encontrado.');
   const b = await corpo(req, 5000);
   if (k === 'POST /criar') {
     await limite(req, env, 'criar', 60, 60);
@@ -262,6 +262,13 @@ async function rotaConta(req, env, u) {
     if (!l.length) throw new Erro(404, 'Não encontrei um pedido com este código.');
     if (l.some(x => x.c)) throw new Erro(409, l.some(x => x.c === c.id) ? 'Este pedido já está na sua conta.' : 'Este pedido já está em outra conta.');
     await env.DB.prepare("UPDATE docs SET data = json_set(data, '$.conta', ?) WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.code') = ? AND json_extract(data, '$.conta') IS NULL").bind(c.id, code).run();
+    return json({ ok: true });
+  }
+  if (k === 'POST /cancelar') {
+    // Só o que ainda não tem comprovante: depois disso, quem decide é a loja.
+    const code = txt(b.codigo, 20).toUpperCase();
+    const r = await env.DB.prepare("DELETE FROM docs WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.code') = ? AND json_extract(data, '$.conta') = ? AND json_extract(data, '$.status') = 'aguardando' AND json_extract(data, '$.comp') IS NULL AND json_extract(data, '$.pago') IS NULL").bind(code, c.id).run();
+    if (!r.meta.changes) throw new Erro(409, 'Este pedido não pode mais ser excluído por aqui. Fale com a loja pelo WhatsApp.');
     return json({ ok: true });
   }
   // Trocar a senha e excluir pedem a senha atual de novo.

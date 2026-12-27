@@ -48,7 +48,7 @@ function contaT(aba = 'pedidos', aviso = '') {
   const item = i => `<div class="ln"><b>${i.qtd > 1 ? i.qtd + ' × ' : ''}${esc(i.nome)}</b><p>${i.analise ? 'Comprovante em análise' : ESTADO[i.status] || ''}${i.pago ? ', pago' : ''}</p><p class="s">${i.valor == null ? 'Valor a combinar' : brl(i.valor)}${i.entrega ? `, entrega ${esc(i.entrega.split('-').reverse().join('/'))}` : ''}</p>${i.peca && pecas.some(p => p.id === i.peca) ? `<button class="lk" data-de="${esc(i.peca)}" data-dc="${esc(i.cor)}">Comprar de novo</button>${i.status === 'entregue' && !i.avaliada ? `<button class="lk" data-va="${esc(i.peca)}">Avaliar</button>` : ''}` : ''}</div>`;
   const uf = `<option value="">UF</option>` + UF.map(u => `<option ${u === e.uf ? 'selected' : ''}>${u}</option>`).join(''), T = (k, t, c, n) => `<label class="${c}">${t}<input id="d-${k}" maxlength="${n}" value="${esc(e[k] || '')}"></label>`;
   tela(topo(`Olá, ${esc(eu.nome.split(' ')[0])}`) + ab + (P
-    ? (meus.map(p => `<div class="pd" data-cod="${esc(p.codigo)}"><div class="row sp"><b>Pedido ${esc(p.codigo)}</b><span class="s">${new Date(p.em).toLocaleDateString('pt-BR')}</span></div>${p.itens.map(item).join('')}${p.pagar ? `<button class="p" data-pagar="${esc(p.codigo)}" style="margin-top:10px">Pagar ${brl(p.pagar.total)} e enviar comprovante</button>` : ''}</div>`).join('') || '<p style="margin-bottom:18px">Seus pedidos vão aparecer aqui.</p>')
+    ? (meus.map(p => `<div class="pd" data-cod="${esc(p.codigo)}"><div class="row sp"><b>Pedido ${esc(p.codigo)}</b><span class="s">${new Date(p.em).toLocaleDateString('pt-BR')}</span></div>${p.itens.map(item).join('')}${p.pagar ? `<button class="p" data-pagar="${esc(p.codigo)}" style="margin-top:10px">Pagar ${brl(p.pagar.total)} e enviar comprovante</button>` : ''}${p.itens.every(i => i.status === 'aguardando' && !i.analise && !i.pago) ? `<button class="lk" data-exc="${esc(p.codigo)}" style="color:var(--bad);margin-top:8px">Excluir pedido</button>` : ''}</div>`).join('') || '<p style="margin-bottom:18px">Seus pedidos vão aparecer aqui.</p>')
       + `<form id="ctV"><label>Comprou sem entrar na conta? Digite o código do pedido<input id="ct-c" maxlength="8" autocomplete="off" autocapitalize="characters" required></label><p class="bad" role="alert"></p><button class="p">Adicionar pedido</button></form>`
     : `<form id="ctD"><label>Nome completo<input id="d-nome" autocomplete="name" maxlength="120" required value="${esc(eu.nome)}"></label><label>WhatsApp com DDD<input id="d-whats" type="tel" maxlength="20" required value="${esc(mostrarFone(eu.whats))}"></label><p class="s">E-mail da conta: ${esc(eu.email)}</p><h3>Endereço de entrega</h3><div class="ed">${T('cep', 'CEP', 'c2', 9)}${T('rua', 'Rua', 'c4', 120)}${T('num', 'Número', 'c2', 20)}${T('comp', 'Complemento', 'c3', 80)}${T('bairro', 'Bairro', 'c3', 80)}${T('cid', 'Cidade', 'c4', 80)}<label class="c2">Estado<select id="d-uf">${uf}</select></label></div><p class="bad" role="alert"></p><button class="p">Salvar dados</button></form>
       <h3 style="margin:30px 0 12px">Trocar senha</h3><form id="ctS">${campoSenha('s-a', 'Senha atual')}${campoSenha('s-n', 'Senha nova (pelo menos 8 caracteres)', true)}<p class="bad" role="alert"></p><button class="p">Trocar senha</button></form>
@@ -68,12 +68,18 @@ function novaSenhaT(token, email) {
   tela(topo('Criar senha nova') + `<form id="ctG" style="margin-top:16px"><p>Conta: ${esc(email)}</p>${campoSenha('ct-s', 'Senha nova (pelo menos 8 caracteres)', true)}${erroC}<button class="p">Salvar senha</button></form>`,
     { ctG: async () => { await falar('/nova-senha', { token, email, chave: await chaveDe(email, $('ct-s').value) }); await atualizar(); contaT('pedidos', 'Senha trocada.'); } });
 }
-$('cta').addEventListener('click', e => {
+$('cta').addEventListener('click', async e => {
   if (e.target === $('cta')) return $('cta').close();
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.pagar) { const p = meus.find(x => x.codigo === b.dataset.pagar);
     if (pg && pg.codigo !== p.codigo && !meus.some(x => x.codigo === pg.codigo)) return contaT('pedidos', 'Antes, termine o outro pedido que está aguardando pagamento neste aparelho.');
     pendente(p.pagar); $('cta').close(); if (!$('car').open) $('car').showModal(); pagamento(); }
+  if (b.dataset.exc) {
+    if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'Já pagou? Então não exclua, envie o comprovante. Clique de novo para excluir.'; return; }
+    const c = b.dataset.exc; b.disabled = true; let m = 'Pedido excluído.';
+    try { await falar('/cancelar', { codigo: c }); if (pg?.codigo === c) pendente(null); } catch (x) { if (x.status === 401) { eu = null; marca(null); return entrarT(); } m = x.status ? x.message : 'Sem conexão. Tente de novo.'; }
+    await atualizar().catch(() => {}); return eu ? contaT('pedidos', m) : entrarT();
+  }
   if (b.dataset.de) { const l = linhas(), k = [b.dataset.de + '|' + b.dataset.dc, b.dataset.de].find(k => l.some(x => x.k === k)); $('cta').close(); if (!k) return detalhe(b.dataset.de); car.itens[k] = Math.min(500, (car.itens[k] || 0) + 1); guardar(); if ($('car').open) $('car').close(); abrir(); }
   if (b.dataset.va) { lembrar(b.closest('.pd').dataset.cod); $('cta').close(); detalhe(b.dataset.va, true); }
 });
