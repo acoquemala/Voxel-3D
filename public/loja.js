@@ -59,7 +59,7 @@ function carrinho() {
   total(); $('fp').hidden = !l.length && !car.medida; $('er').textContent = ''; $('env').textContent = comPix && l.length ? 'Ir para o pagamento' : 'Enviar pedido'; $('tx').hidden = comPix && !l.length;
 }
 const total = () => { if ($('tt')) $('tt').textContent = brl(itens().reduce((s, p) => s + Math.round(p.preco * car.itens[p.k] * 100) / 100, 0)); };
-const abrir = () => { carrinho(); $('car').showModal(); };
+const abrir = () => { carrinho(); preencher(); $('car').showModal(); };
 $('abrir').onclick = abrir; $('fechar').onclick = () => $('car').close();
 $('pecas').onclick = e => { const v = e.target.closest('[data-ver],[data-av]'); if (v) return detalhe(v.dataset.ver || v.dataset.av, !!v.dataset.av); let id = e.target.dataset.add; if (id) { const c = e.target.closest('.pc').querySelector('select'); if (c) id += '|' + c.value; car.itens[id] = Math.min(500, (car.itens[id] || 0) + 1); guardar(); abrir(); } };
 $('pecas').onchange = e => { const o = pecas.find(p => p.id === e.target.dataset.cor)?.opcoes.find(o => o.id === e.target.value), a = e.target.closest('.pc'); if (o) { a.querySelector('.s').textContent = prazo(o.temMaterial); a.querySelector('strong').textContent = brl(o.preco); } };
@@ -94,7 +94,7 @@ let pg = null; try { pg = JSON.parse(localStorage.getItem('pendente')); } catch 
 const pendente = v => { pg = v; try { v ? localStorage.setItem('pendente', JSON.stringify(v)) : localStorage.removeItem('pendente'); } catch {} $('pend').hidden = !v; };
 $('pend').hidden = !pg;
 const analise = codigo => { lembrar(codigo); $('fp').hidden = true; $('corpo').innerHTML = `<h3 id="ok">Comprovante enviado para análise</h3><p style="margin-top:10px">Código <b>${esc(codigo)}</b>. Vamos conferir o pagamento. Se ele não for encontrado, o pedido não será produzido.</p>`; };
-const recebido = (codigo, pago) => { lembrar(codigo); $('fp').hidden = true; $('corpo').innerHTML = `<h3 id="ok">Pedido recebido</h3><p style="margin-top:10px">Seu código é <b>${esc(codigo)}</b>. ${pago ? 'Vamos conferir o pagamento e chamar' : 'Vamos chamar'} você no WhatsApp para confirmar prazo e entrega${pago ? '' : ' e combinar o pagamento'}.</p>`; };
+const recebido = (codigo, pago) => { lembrar(codigo); $('fp').hidden = true; $('corpo').innerHTML = `<h3 id="ok">Pedido recebido</h3><p style="margin-top:10px">Seu código é <b>${esc(codigo)}</b>. ${pago ? 'Vamos conferir o pagamento e chamar' : 'Vamos chamar'} você no WhatsApp para confirmar prazo e entrega${pago ? '' : ' e combinar o pagamento'}.</p>${eu ? '<p style="margin-top:10px">Acompanhe em <b>Minha conta</b>.</p>' : '<p style="margin-top:10px">Guarde o código. Se criar uma conta, você pode acompanhar este pedido por ele.</p>'}`; };
 const jpeg = async f => {
   const i = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(i.width, i.height)), c = document.createElement('canvas');
   c.width = i.width * k; c.height = i.height * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height);

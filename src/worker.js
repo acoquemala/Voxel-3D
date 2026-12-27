@@ -15,6 +15,10 @@ const schema = async db => { if (pronto) return; await db.batch([
   db.prepare('CREATE TABLE IF NOT EXISTS avisos (endpoint TEXT PRIMARY KEY)'),
   db.prepare('CREATE TABLE IF NOT EXISTS comprovantes (codigo TEXT PRIMARY KEY, tipo TEXT NOT NULL, bytes BLOB NOT NULL)'),
   db.prepare('CREATE TABLE IF NOT EXISTS segredos (nome TEXT PRIMARY KEY, valor TEXT NOT NULL)'),
+  db.prepare('CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, sal TEXT NOT NULL, senha TEXT NOT NULL, dados TEXT NOT NULL, em INTEGER NOT NULL, troca TEXT, troca_ate INTEGER)'),
+  db.prepare('CREATE TABLE IF NOT EXISTS sessoes (hash TEXT PRIMARY KEY, conta TEXT NOT NULL, ate INTEGER NOT NULL)'),
+  db.prepare("CREATE INDEX IF NOT EXISTS docs_conta ON docs (json_extract(data, '$.conta'))"),
+  db.prepare("CREATE INDEX IF NOT EXISTS docs_code ON docs (json_extract(data, '$.code'))"),
   db.prepare('CREATE INDEX IF NOT EXISTS uso_i ON uso (chave, em)'),
   db.prepare('CREATE INDEX IF NOT EXISTS uso_em ON uso (em)'),
   // Número que muda a cada gravação: evita reler o banco inteiro quando nada mudou.
@@ -48,8 +52,9 @@ export const faixa = ip => {
   const [a, b] = ip.split('::'), e = a ? a.split(':') : [], d = b ? b.split(':') : [];
   return (b === undefined ? e : [...e, ...Array(Math.max(0, 8 - e.length - d.length)).fill('0'), ...d]).slice(0, 4).map(x => parseInt(x, 16) || 0).join(':');
 };
-async function limite(req, env, tipo, max, min) {
-  const chave = await hmac(senha(env), tipo + faixa(req.headers.get('CF-Connecting-IP') || 'local')), agora = Date.now();
+const origem = req => faixa(req.headers.get('CF-Connecting-IP') || 'local');
+async function limite(req, env, tipo, max, min, quem = origem(req)) {
+  const chave = await hmac(senha(env), tipo + quem), agora = Date.now();
   await env.DB.batch([
     env.DB.prepare('DELETE FROM uso WHERE em < ?').bind(agora - 864e5),
     env.DB.prepare('INSERT INTO uso VALUES (?, ?)').bind(chave, agora),
@@ -156,27 +161,131 @@ async function loja(env) {
   return json(corpo);
 }
 
+const txt = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
+function lerNome(v) {
+  const nome = txt(v, 120).replace(/\s+/g, ' '), p = nome.split(' ');
+  if (p.length < 2 || [p[0], p.at(-1)].some(x => x.length < 2) || !/^[\p{L}\p{M}'’. -]+$/u.test(nome)) throw new Erro(400, 'Informe seu nome completo, com sobrenome.');
+  return nome;
+}
+function lerWhats(v) {
+  const n = txt(v, 30).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  if (!/^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(n)) throw new Erro(400, 'Confira o WhatsApp, com DDD.');
+  return n;
+}
+function lerEmail(v) {
+  const e = txt(v, 120);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)) throw new Erro(400, 'Confira o e-mail.');
+  return e;
+}
+// Devolve null quando falta algo.
+function lerEndereco(v) {
+  const e = v || {}, cep = txt(e.cep, 10).replace(/\D/g, ''), uf = txt(e.uf, 2);
+  const [rua, num, comp, bairro, cid] = [[e.rua, 120], [e.num, 20], [e.comp, 80], [e.bairro, 80], [e.cid, 80]].map(([v, n]) => txt(v, n).replace(/\s+/g, ' '));
+  return cep.length === 8 && rua && num && bairro && cid && / (AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO) /.test(` ${uf} `) ? { cep, rua, num, comp, bairro, cid, uf } : null;
+}
+
+// Contas dos clientes. O navegador estica a senha (PBKDF2) e envia só o resultado; aqui ele é guardado com sal, nunca como chegou.
+const sha = async t => hex(await crypto.subtle.digest('SHA-256', enc.encode(t)));
+const aleatorio = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+const lerChave = v => { if (typeof v !== 'string' || !/^[0-9a-f]{64}$/.test(v)) throw new Erro(400, 'Confira a senha.'); return v; };
+const bilhete = (v, s, u) => ({ 'Set-Cookie': `cliente=${v}; Path=/api; HttpOnly; SameSite=Lax; Max-Age=${s}${u.protocol === 'https:' ? '; Secure' : ''}` });
+const tokenDe = req => /(?:^|;\s*)cliente=([0-9a-f]{64})/.exec(req.headers.get('Cookie') || '')?.[1];
+async function contaDe(req, env) {
+  const t = tokenDe(req); if (!t) return null;
+  const c = await env.DB.prepare('SELECT c.* FROM sessoes s JOIN contas c ON c.id = s.conta WHERE s.hash = ? AND s.ate > ?').bind(await sha(t), Date.now()).first();
+  return c && { ...c, dados: JSON.parse(c.dados) };
+}
+async function abrirSessao(env, id, u) {
+  const t = aleatorio(32), dias = 60;
+  await env.DB.batch([env.DB.prepare('DELETE FROM sessoes WHERE ate < ?').bind(Date.now()), env.DB.prepare('INSERT INTO sessoes VALUES (?, ?, ?)').bind(await sha(t), id, Date.now() + dias * 864e5)]);
+  return json({ ok: true }, 200, bilhete(t, dias * 86400, u));
+}
+async function trocarSenha(env, id, chave) {
+  const sal = aleatorio(16);
+  await env.DB.batch([env.DB.prepare('UPDATE contas SET sal = ?, senha = ?, troca = NULL, troca_ate = NULL WHERE id = ?').bind(sal, await hmac(sal, chave), id), env.DB.prepare('DELETE FROM sessoes WHERE conta = ?').bind(id)]);
+}
+async function apagarConta(env, id) {
+  // Os pedidos continuam com a loja, só deixam de estar ligados à conta.
+  await env.DB.batch([env.DB.prepare('DELETE FROM sessoes WHERE conta = ?').bind(id), env.DB.prepare('DELETE FROM contas WHERE id = ?').bind(id),
+    env.DB.prepare("UPDATE docs SET data = json_remove(data, '$.conta') WHERE json_extract(data, '$.conta') = ?").bind(id)]);
+}
+async function minhaConta(env, c) {
+  const l = (await env.DB.prepare("SELECT data FROM docs WHERE json_extract(data, '$.conta') = ?").bind(c.id).all()).results.map(x => JSON.parse(x.data));
+  const cfg = JSON.parse((await env.DB.prepare("SELECT data FROM docs WHERE path = 'config/loja'").first())?.data || '{}'), por = {};
+  const feitas = new Set(l.length ? (await env.DB.prepare(`SELECT path FROM docs WHERE path IN (${l.slice(0, 90).map(() => '?').join()})`).bind(...l.sort((a, b) => b.at - a.at).slice(0, 90).map(o => `avaliacoes/${o.code}-${o.piece || '-'}`)).all()).results.map(x => x.path) : []);
+  for (const o of l) {
+    const p = por[o.code] ??= { codigo: o.code, em: o.at, itens: [] };
+    p.itens.push({ nome: o.item, qtd: o.qty, valor: o.manual ?? null, status: o.status, analise: o.status === 'aguardando' && !!o.comp, pago: !!o.pago, entrega: o.due || '', peca: o.piece || '', cor: o.lines[0]?.m || '', avaliada: feitas.has(`avaliacoes/${o.code}-${o.piece}`) });
+    if (o.status === 'aguardando' && !o.comp && o.pagar && temPix(cfg)) p.pagar = { codigo: o.code, total: o.pagar };
+  }
+  for (const p of Object.values(por)) if (p.pagar) Object.assign(p.pagar, { chave: await hmac(senha(env), 'comprovante' + p.codigo), pix: pix({ chave: cfg.pixChave, nome: cfg.pixNome, cidade: cfg.pixCidade, valor: p.pagar.total }) });
+  return json({ conta: { email: c.email, ...c.dados }, pedidos: Object.values(por).sort((a, b) => b.em - a.em) });
+}
+async function rotaConta(req, env, u) {
+  const k = req.method + ' ' + u.pathname.slice('/api/conta'.length);
+  if (k === 'GET ') { const c = await contaDe(req, env); return c ? minhaConta(env, c) : json({ conta: null }); }
+  if (!['POST /criar', 'POST /entrar', 'POST /sair', 'POST /nova-senha', 'POST /dados', 'POST /senha', 'POST /vincular', 'POST /excluir'].includes(k)) throw new Erro(404, 'Não encontrado.');
+  const b = await corpo(req, 5000);
+  if (k === 'POST /criar') {
+    await limite(req, env, 'criar', 60, 60);
+    const email = lerEmail(b.email).toLowerCase(), chave = lerChave(b.chave), dados = { nome: lerNome(b.nome), whats: lerWhats(b.whats), endereco: null }, id = crypto.randomUUID(), sal = aleatorio(16);
+    const r = await env.DB.prepare('INSERT OR IGNORE INTO contas (id, email, sal, senha, dados, em) VALUES (?, ?, ?, ?, ?, ?)').bind(id, email, sal, await hmac(sal, chave), JSON.stringify(dados), Date.now()).run();
+    if (!r.meta.changes) throw new Erro(409, 'Já existe uma conta com este e-mail. Entre com sua senha.');
+    return abrirSessao(env, id, u);
+  }
+  if (k === 'POST /entrar') {
+    const email = lerEmail(b.email).toLowerCase(), chave = lerChave(b.chave);
+    // Por internet (a escola toda divide uma), por pessoa em cada internet e por conta no total.
+    await limite(req, env, 'entrar', 200, 15); await limite(req, env, 'entrarC', 10, 15, email + '|' + origem(req)); await limite(req, env, 'entrarT', 60, 15, email);
+    const c = await env.DB.prepare('SELECT id, sal, senha FROM contas WHERE email = ?').bind(email).first();
+    if (!igual(await hmac(c?.sal || 'x', chave), c?.senha || '0'.repeat(64))) throw new Erro(401, 'E-mail ou senha incorretos.');
+    return abrirSessao(env, c.id, u);
+  }
+  if (k === 'POST /sair') { const t = tokenDe(req); if (t) await env.DB.prepare('DELETE FROM sessoes WHERE hash = ?').bind(await sha(t)).run(); return json({ ok: true }, 200, bilhete('', 0, u)); }
+  if (k === 'POST /nova-senha') {
+    await limite(req, env, 'nova', 60, 60);
+    const chave = lerChave(b.chave), c = /^[0-9a-f]{64}$/.test(b.token || '') && await env.DB.prepare('SELECT id, email FROM contas WHERE troca = ? AND troca_ate > ?').bind(await sha(b.token), Date.now()).first();
+    if (!c || c.email !== b.email) throw new Erro(400, 'Este link venceu ou já foi usado. Peça outro para a loja.');
+    await trocarSenha(env, c.id, chave); return abrirSessao(env, c.id, u);
+  }
+  const c = await contaDe(req, env); if (!c) throw new Erro(401, 'Entre na sua conta.');
+  if (k === 'POST /dados') {
+    const endereco = b.endereco ? lerEndereco(b.endereco) : null;
+    if (b.endereco && !endereco) throw new Erro(400, 'Preencha o endereço completo ou deixe todos os campos vazios.');
+    await env.DB.prepare('UPDATE contas SET dados = ? WHERE id = ?').bind(JSON.stringify({ nome: lerNome(b.nome), whats: lerWhats(b.whats), endereco }), c.id).run();
+    return json({ ok: true });
+  }
+  if (k === 'POST /vincular') {
+    await limite(req, env, 'vincular', 60, 60);
+    const code = txt(b.codigo, 20).toUpperCase(), l = /^[0-9A-F]{8}$/.test(code) ? (await env.DB.prepare("SELECT json_extract(data, '$.conta') c FROM docs WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.code') = ?").bind(code).all()).results : [];
+    if (!l.length) throw new Erro(404, 'Não encontrei um pedido com este código.');
+    if (l.some(x => x.c)) throw new Erro(409, l.some(x => x.c === c.id) ? 'Este pedido já está na sua conta.' : 'Este pedido já está em outra conta.');
+    await env.DB.prepare("UPDATE docs SET data = json_set(data, '$.conta', ?) WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.code') = ? AND json_extract(data, '$.conta') IS NULL").bind(c.id, code).run();
+    return json({ ok: true });
+  }
+  // Trocar a senha e excluir pedem a senha atual de novo.
+  await limite(req, env, 'confere', 10, 15, c.id);
+  if (!igual(await hmac(c.sal, lerChave(b.atual)), c.senha)) throw new Erro(403, 'A senha atual não confere.');
+  if (k === 'POST /senha') { await trocarSenha(env, c.id, lerChave(b.chave)); return abrirSessao(env, c.id, u); }
+  await apagarConta(env, c.id); return json({ ok: true }, 200, bilhete('', 0, u));
+}
+
 async function novoPedido(req, env, ctx) {
   const b = await corpo(req, 20000);
   if (b.site) throw new Erro(400, 'Não foi possível enviar. Atualize a página e tente de novo.'); // campo invisível: só robôs preenchem
-  const txt = (v, n) => typeof v === 'string' ? v.trim().slice(0, n) : '';
-  const client = txt(b.nome, 120).replace(/\s+/g, ' '), contact = txt(b.whats, 30).replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, ''), email = txt(b.email, 120), partes = client.split(' '), obs = txt(b.obs, 1000), medida = txt(b.medida, 2000);
+  const client = lerNome(b.nome), contact = lerWhats(b.whats), email = lerEmail(b.email), obs = txt(b.obs, 1000), medida = txt(b.medida, 2000), endereco = b.retirar === true ? null : lerEndereco(b.endereco);
   const itens = Array.isArray(b.itens) ? b.itens : [];
-  if (partes.length < 2 || [partes[0], partes.at(-1)].some(x => x.length < 2) || !/^[\p{L}\p{M}'’. -]+$/u.test(client)) throw new Erro(400, 'Informe seu nome completo, com sobrenome.');
-  if (!/^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(contact)) throw new Erro(400, 'Confira o WhatsApp, com DDD.');
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Erro(400, 'Confira o e-mail.');
   if (b.confirmou !== true) throw new Erro(400, 'Marque que você conferiu o pedido.');
   if (!itens.length && !medida) throw new Erro(400, 'Escolha uma peça ou descreva o que precisa.');
   if (itens.length > 30) throw new Erro(400, 'São no máximo 30 peças diferentes por pedido.');
-  const e = b.endereco || {}, cep = txt(e.cep, 10).replace(/\D/g, ''), uf = txt(e.uf, 2);
-  const [rua, num, comp, bairro, cid] = [[e.rua, 120], [e.num, 20], [e.comp, 80], [e.bairro, 80], [e.cid, 80]].map(([v, n]) => txt(v, n).replace(/\s+/g, ' '));
-  if (b.retirar !== true && !(cep.length === 8 && rua && num && bairro && cid && / (AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO) /.test(` ${uf} `))) throw new Erro(400, 'Preencha o endereço de entrega completo, com CEP.');
+  if (b.retirar !== true && !endereco) throw new Erro(400, 'Preencha o endereço de entrega completo, com CEP.');
   await limite(req, env, 'pedido', 100, 60);
   const d = await todos(env.DB);
+  const conta = await contaDe(req, env);
   if (b.retirar === true && !d.config.loja?.retirada) throw new Erro(400, 'A retirada não está disponível. Informe o endereço de entrega.');
-  const end = b.retirar === true ? 'Retirada' : [rua, num, comp, bairro, `${cid} - ${uf}`, `CEP ${cep.slice(0, 5)}-${cep.slice(5)}`].filter(Boolean).join(', ');
+  const end = b.retirar === true ? 'Retirada' : (({ cep, rua, num, comp, bairro, cid, uf }) => [rua, num, comp, bairro, `${cid} - ${uf}`, `CEP ${cep.slice(0, 5)}-${cep.slice(5)}`].filter(Boolean).join(', '))(endereco);
   const p = { ...DEF, ...d.config.custos }, code = hex(crypto.getRandomValues(new Uint8Array(4))).toUpperCase();
-  const base = { client, contact, email, end, obs, code, site: true, due: '', markup: p.markup, p, status: 'novo', at: Date.now(), doneAt: null };
+  const base = { client, contact, email, end, obs, code, site: true, due: '', markup: p.markup, p, status: 'novo', at: Date.now(), doneAt: null, ...(conta ? { conta: conta.id } : {}) };
   const vistos = new Set(), docs = itens.map(i => {
     const y = typeof i?.id === 'string' && Object.hasOwn(d.pecas, i.id) ? d.pecas[i.id] : null, q = i?.qtd, cor = i?.cor || '', ops = y ? cores(y, d) : [];
     if (!y?.pub || vistos.has(i.id + '|' + cor) || (ops.length ? !ops.includes(cor) : cor)) throw new Erro(409, 'Uma das peças não está mais disponível. Atualize a página.');
@@ -194,6 +303,7 @@ async function novoPedido(req, env, ctx) {
   if (pagar) docs.forEach(o => { o.status = 'aguardando'; o.pagar = total; });
   await env.DB.prepare("DELETE FROM docs WHERE path LIKE 'pedidos/%' AND json_extract(data, '$.status') = 'aguardando' AND json_extract(data, '$.comp') IS NULL AND json_extract(data, '$.at') < ?").bind(Date.now() - 30 * 864e5).run();
   await env.DB.batch(docs.map(o => gravar(env.DB, 'pedidos/' + crypto.randomUUID(), o)));
+  if (conta && !conta.dados.endereco && endereco) await env.DB.prepare('UPDATE contas SET dados = ? WHERE id = ?').bind(JSON.stringify({ ...conta.dados, endereco }), conta.id).run();
   if (!pagar) ctx.waitUntil(avisar(env, new URL(req.url).origin));
   return json({ codigo: code, total, chave: pagar ? await hmac(senha(env), 'comprovante' + code) : null, pix: pagar ? pix({ chave: l.pixChave, nome: l.pixNome, cidade: l.pixCidade, valor: total }) : null }, 201);
 }
@@ -246,6 +356,7 @@ async function rota(req, env, ctx) {
   await schema(env.DB);
   if (k === 'GET /api/loja') return loja(env);
   if (k === 'POST /api/pedidos') return novoPedido(req, env, ctx);
+  if (u.pathname === '/api/conta' || u.pathname.startsWith('/api/conta/')) return rotaConta(req, env, u);
   if (k === 'POST /api/avaliacoes') return avaliar(req, env);
   if (k === 'POST /api/comprovante') return comprovante(req, env, ctx, u);
   if (req.method === 'GET' && u.pathname.startsWith('/foto/')) {
@@ -273,6 +384,15 @@ async function rota(req, env, ctx) {
     if (!c) throw new Erro(404, 'Comprovante não encontrado.');
     return new Response(new Uint8Array(c.bytes), { headers: { 'Content-Type': c.tipo, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Disposition': 'inline' } });
   }
+  if (k === 'GET /api/admin/contas') return json({ contas: (await env.DB.prepare('SELECT id, email, dados, em FROM contas ORDER BY em DESC').all()).results.map(c => { const d = JSON.parse(c.dados); return { id: c.id, email: c.email, nome: d.nome, whats: d.whats, em: c.em }; }) });
+  const mc = /^(POST|DELETE) \/api\/admin\/contas\/([\w-]{36})(\/senha)?$/.exec(k);
+  if (mc?.[1] === 'POST' && mc[3]) {
+    await corpo(req); const t = aleatorio(32);
+    const r = await env.DB.prepare('UPDATE contas SET troca = ?, troca_ate = ? WHERE id = ?').bind(await sha(t), Date.now() + 864e5, mc[2]).run();
+    if (!r.meta.changes) throw new Erro(404, 'Esta conta não existe mais.');
+    return json({ token: t });
+  }
+  if (mc?.[1] === 'DELETE' && !mc[3]) { await apagarConta(env, mc[2]); return json({ ok: true }); }
   if (k === 'GET /api/admin/avisos') return json({ chave: (await vapid(env)).pub });
   if (k === 'POST /api/admin/avisos') {
     const e = (await corpo(req, 5000)).endpoint;

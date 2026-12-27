@@ -32,6 +32,7 @@
     doc,
     collection: c => ({ doc: () => doc(c + '/' + crypto.randomUUID()), onSnapshot: f => ouvir(() => f({ docs: Object.keys(dados[c]).map(i => foto(c + '/' + i)), metadata: { fromCache: false } })) }),
     foto: (id, blob) => com(() => chamar('PUT', '/api/admin/foto/' + id, blob, 'image/jpeg')),
+    contas: (m, u = '', v) => com(() => chamar(m, '/api/admin/contas' + u, v)),
     avisos: (m, u, v) => com(() => chamar(m, '/api/admin/avisos' + u, v)),
     sair: async () => { await chamar('POST', '/api/admin/sair', {}); location.reload(); },
   };
