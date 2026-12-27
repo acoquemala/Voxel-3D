@@ -64,15 +64,15 @@ function avaliacoes(){const p=P.find(x=>x.id===avP),l=V.filter(v=>v.piece===avP)
 // Comprovantes: mostra a imagem e refaz a leitura aqui, sem confiar no que o aparelho do cliente informou.
 const cmp={};
 const repetido=o=>{const r=o.hash&&O.find(x=>x.hash===o.hash&&x.code!==o.code);return r?`<p class="bad" style="font-size:14px">Comprovante repetido: é o mesmo arquivo do pedido ${esc(r.code)}, de ${esc(r.client)}.</p>`:''};
-const veredito=(o)=>o.pago?'':repetido(o)+(o.chk?(o.chk.ok?'<p class="s">Leitura: Pix no valor certo.</p>':`<p class="bad" style="font-size:14px">${o.chk.motivos.map(esc).join('<br>')}</p>`)+'<p class="s"><b>Confira no banco</b></p>':'<p class="s">Lendo o comprovante…</p>');
+const veredito=(o)=>o.pago?'':repetido(o)+(o.chk?(o.chk.ok?'<p class="s">Leitura: Pix no valor certo'+(o.chk.id?' e não repetido.':'. Sem ID da transação para comparar.')+'</p>':`<p class="bad" style="font-size:14px">${o.chk.motivos.map(esc).join('<br>')}</p>`)+'<p class="s"><b>Confira no banco</b></p>':'<p class="s">Lendo o comprovante…</p>');
 function comprovantes(){document.querySelectorAll('[data-comp]').forEach(e=>{const c=e.dataset.comp,o=O.find(x=>x.code===c),k=cmp[c+o?.comp];if(!o)return;
   e.innerHTML=(k?.url?`<a href="${k.abrir}" target="_blank" rel="noopener"><img src="${k.url}" alt="Comprovante do pedido ${esc(c)}"></a>`:k?.erro?'<p class="bad" style="font-size:14px">Não consegui abrir o comprovante.</p>':'')+(k?.erro?'':veredito(o));
   if(!k){cmp[c+o.comp]={};carregarComp(c,o.comp)}})}
 async function carregarComp(c,n){const k=cmp[c+n];try{
   const r=await fetch('/api/admin/comprovante/'+encodeURIComponent(c));if(!r.ok)throw 0;const b=await r.blob(),o=O.find(x=>x.code===c);k.abrir=URL.createObjectURL(b);if(b.type!=='application/pdf'){k.url=k.abrir;comprovantes()}
-  if(b.type==='application/pdf'||(o&&!o.chk&&!o.pago)){const total=o.pagar??O.filter(x=>x.code===c&&x.lines.length).reduce((s,x)=>s+calc(x).price,0);let v;try{v=await lerComprovante(b,total)}catch{v={ok:false,motivos:['Não consegui ler o comprovante. Confira a imagem.']}}
+  if(b.type==='application/pdf'||(o&&!o.chk&&!o.pago)){const total=o.pagar??O.filter(x=>x.code===c&&x.lines.length).reduce((s,x)=>s+calc(x).price,0);let v;try{v=await lerComprovante(b,total,o.at)}catch{v={ok:false,motivos:['Não consegui ler o comprovante. Confira a imagem.']}}
    if(b.type==='application/pdf')k.url=v.imagem?await new Promise(f=>v.imagem.toBlob(x=>f(URL.createObjectURL(x)),'image/jpeg',.8)):'/logo.png';
-   if(!o.chk&&O.find(x=>x.code===c)?.comp===n){const chk={ok:v.ok,motivos:v.motivos};for(const x of O.filter(x=>x.code===c)){x.chk=chk;await db.doc('pedidos/'+x.id).update({chk}).catch(()=>{})}}}
+   if(!o.chk&&O.find(x=>x.code===c)?.comp===n){const chk={ok:v.ok,motivos:v.motivos,id:v.id||''};if(v.id)try{const{outro}=await db.usado(c,v.id);if(outro){chk.ok=false;chk.motivos=[`Comprovante repetido: este mesmo Pix já foi usado no pedido ${outro}.`,...chk.motivos]}}catch{}for(const x of O.filter(x=>x.code===c)){x.chk=chk;await db.doc('pedidos/'+x.id).update({chk}).catch(()=>{})}}}
  }catch{k.erro=true}comprovantes()}
 function cfgFill(){const c={...DEF,...C};$('cfgF').innerHTML=CF.map(([k,l])=>`<label>${l}<input id="c-${k}" inputmode="decimal" value="${inp(c[k])}"></label>`).join('')}
 let cfgDirty=false;$('cfg').oninput=()=>cfgDirty=true;

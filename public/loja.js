@@ -108,20 +108,21 @@ function pagamento() {
   $('cp').onclick = async () => { try { await navigator.clipboard.writeText(pg.pix); $('cp').textContent = 'Código copiado'; } catch { $('px').select(); } };
   prepararLeitura(); $('cpv').onchange = () => { $('ec').textContent = ''; $('ca').hidden = true; };
   let certeza = false; $('ds').onclick = () => { if (!certeza) { certeza = true; $('ds').textContent = 'Se você já pagou, não desista: envie o comprovante. Clique de novo para desistir.'; return; } pendente(null); carrinho(); };
-  const atual = pg; $('fc').onsubmit = async e => {
+  let visto = null, idLido = ''; const atual = pg; $('fc').onsubmit = async e => {
     e.preventDefault(); const ec = $('ec'), cb = $('cb'), ca = $('ca'), pg = atual, forcar = e.submitter?.id === 'ca'; cb.disabled = ca.disabled = true; ec.textContent = '';
     try {
       const f = $('cpv').files[0]; let b = f;
       if (f.type !== 'application/pdf') try { b = await jpeg(f); } catch { ec.textContent = 'Não consegui abrir esta imagem. Envie um print da tela.'; return; }
       if (b.size > 1500000) { ec.textContent = 'O arquivo é grande demais. Envie um print da tela.'; return; }
       let lido = false;
+      if (f !== visto) { visto = f; idLido = ''; }
       if (!forcar) {
         cb.textContent = 'Lendo o comprovante…';
-        let v; try { v = await lerComprovante(b, pg.total); } catch { v = { ok: false, motivos: ['Não consegui ler este arquivo.'] }; }
-        lido = v.ok;
+        let v; try { v = await lerComprovante(b, pg.total, pg.em); } catch { v = { ok: false, motivos: ['Não consegui ler este arquivo.'] }; }
+        lido = v.ok; idLido = v.id || '';
         if (!lido) { ec.textContent = v.motivos.join(' ') + ' Envie o comprovante do Pix já pago, inteiro e nítido.'; ca.hidden = false; return; }
       }
-      const r = await fetch(`/api/comprovante?lido=${lido ? 1 : 0}&codigo=${encodeURIComponent(pg.codigo)}&chave=${encodeURIComponent(pg.chave)}`, { method: 'POST', body: b });
+      const r = await fetch(`/api/comprovante?lido=${lido ? 1 : 0}&id=${idLido}&codigo=${encodeURIComponent(pg.codigo)}&chave=${encodeURIComponent(pg.chave)}`, { method: 'POST', body: b });
       if (!r.ok && r.status !== 409) { ec.textContent = (await r.json()).erro; return; }
       const c = pg.codigo; pendente(null); lido ? recebido(c, true) : analise(c);
     } catch { ec.textContent = 'Sem conexão. Tente enviar de novo.'; }
@@ -138,7 +139,7 @@ $('fp').onsubmit = async e => {
     const j = await r.json();
     if (!r.ok) { if (r.status === 409) { await carregar(); carrinho(); } $('er').textContent = r.status === 409 ? 'O catálogo mudou. Confira os itens e os preços acima e envie de novo.' : j.erro; return; }
     car = { itens: {}, medida: '' }; guardar(); $('fp').reset(); $('ft').onchange(); cepLido = ''; $('fp').hidden = true;
-    if (j.pix) { pendente({ codigo: j.codigo, total: j.total, pix: j.pix, chave: j.chave }); pagamento(); } else recebido(j.codigo, false);
+    if (j.pix) { pendente({ codigo: j.codigo, total: j.total, pix: j.pix, chave: j.chave, em: j.em }); pagamento(); } else recebido(j.codigo, false);
   } catch { $('er').textContent = 'Sem conexão. Seu carrinho está guardado, tente de novo.'; }
   finally { $('env').disabled = false; }
 };

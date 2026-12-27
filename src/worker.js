@@ -15,6 +15,7 @@ const schema = async db => { if (pronto) return; await db.batch([
   db.prepare('CREATE TABLE IF NOT EXISTS avisos (endpoint TEXT PRIMARY KEY)'),
   db.prepare('CREATE TABLE IF NOT EXISTS comprovantes (codigo TEXT PRIMARY KEY, tipo TEXT NOT NULL, bytes BLOB NOT NULL)'),
   db.prepare('CREATE TABLE IF NOT EXISTS segredos (nome TEXT PRIMARY KEY, valor TEXT NOT NULL)'),
+  db.prepare('CREATE TABLE IF NOT EXISTS usados (marca TEXT PRIMARY KEY, codigo TEXT NOT NULL, em INTEGER NOT NULL)'),
   db.prepare('CREATE TABLE IF NOT EXISTS contas (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, sal TEXT NOT NULL, senha TEXT NOT NULL, dados TEXT NOT NULL, em INTEGER NOT NULL, troca TEXT, troca_ate INTEGER)'),
   db.prepare('CREATE TABLE IF NOT EXISTS sessoes (hash TEXT PRIMARY KEY, conta TEXT NOT NULL, ate INTEGER NOT NULL)'),
   db.prepare("CREATE INDEX IF NOT EXISTS docs_conta ON docs (json_extract(data, '$.conta'))"),
@@ -216,7 +217,7 @@ async function minhaConta(env, c) {
   for (const o of l) {
     const p = por[o.code] ??= { codigo: o.code, em: o.at, itens: [] };
     p.itens.push({ nome: o.item, qtd: o.qty, valor: o.manual ?? null, status: o.status, analise: o.status === 'aguardando' && !!o.comp, pago: !!o.pago, entrega: o.due || '', peca: o.piece || '', cor: o.lines[0]?.m || '', avaliada: feitas.has(`avaliacoes/${o.code}-${o.piece}`) });
-    if (o.status === 'aguardando' && !o.comp && o.pagar && temPix(cfg)) p.pagar = { codigo: o.code, total: o.pagar };
+    if (o.status === 'aguardando' && !o.comp && o.pagar && temPix(cfg)) p.pagar = { codigo: o.code, total: o.pagar, em: o.at };
   }
   for (const p of Object.values(por)) if (p.pagar) Object.assign(p.pagar, { chave: await hmac(senha(env), 'comprovante' + p.codigo), pix: pix({ chave: cfg.pixChave, nome: cfg.pixNome, cidade: cfg.pixCidade, valor: p.pagar.total }) });
   return json({ conta: { email: c.email, ...c.dados }, pedidos: Object.values(por).sort((a, b) => b.em - a.em) });
@@ -305,7 +306,26 @@ async function novoPedido(req, env, ctx) {
   await env.DB.batch(docs.map(o => gravar(env.DB, 'pedidos/' + crypto.randomUUID(), o)));
   if (conta && !conta.dados.endereco && endereco) await env.DB.prepare('UPDATE contas SET dados = ? WHERE id = ?').bind(JSON.stringify({ ...conta.dados, endereco }), conta.id).run();
   if (!pagar) ctx.waitUntil(avisar(env, new URL(req.url).origin));
-  return json({ codigo: code, total, chave: pagar ? await hmac(senha(env), 'comprovante' + code) : null, pix: pagar ? pix({ chave: l.pixChave, nome: l.pixNome, cidade: l.pixCidade, valor: total }) : null }, 201);
+  return json({ codigo: code, total, em: base.at, chave: pagar ? await hmac(senha(env), 'comprovante' + code) : null, pix: pagar ? pix({ chave: l.pixChave, nome: l.pixNome, cidade: l.pixCidade, valor: total }) : null }, 201);
+}
+
+// Comprovantes já usados: pelo arquivo e pelo ID do Pix. Ficam registrados mesmo que o pedido seja excluído.
+const ID = /^E\d{20}[A-Z0-9]{11}$/;
+async function usado(db, code, hash, id) {
+  if (hash) {
+    const r = await db.prepare('SELECT codigo FROM usados WHERE marca = ?').bind('h:' + hash).first();
+    if (r && r.codigo !== code) return r.codigo;
+  }
+  if (id) {
+    // Mesmo banco e mesmo minuto: até 3 letras diferentes no fim é erro de leitura, não outro Pix.
+    const p = 'e:' + id.slice(0, 21), l = (await db.prepare('SELECT marca, codigo FROM usados WHERE marca >= ? AND marca < ?').bind(p, p + '~').all()).results;
+    const r = l.find(x => x.codigo !== code && [...x.marca.slice(23)].filter((c, i) => c !== id[21 + i]).length <= 3);
+    if (r) return r.codigo;
+  }
+  await db.batch([hash && 'h:' + hash, id && 'e:' + id].filter(Boolean).map(m => db.prepare('INSERT OR IGNORE INTO usados VALUES (?, ?, ?)').bind(m, code, Date.now())));
+  // Dois envios ao mesmo tempo: vale quem gravou primeiro.
+  for (const m of [hash && 'h:' + hash, id && 'e:' + id].filter(Boolean)) { const r = await db.prepare('SELECT codigo FROM usados WHERE marca = ?').bind(m).first(); if (r.codigo !== code) return r.codigo; }
+  return null;
 }
 
 async function comprovante(req, env, ctx, u) {
@@ -323,6 +343,10 @@ async function comprovante(req, env, ctx, u) {
   // O banco grátis tem 500 MB: comprovantes nunca podem ocupar o espaço dos pedidos.
   if (st.meta?.size_after > 4e8) throw new Erro(507, 'Não consegui guardar o arquivo. Mande o comprovante para a loja pelo WhatsApp.');
   const hash = hex(await crypto.subtle.digest('SHA-256', b));
+  const id = u.searchParams.get('id') || '';
+  // Comprovantes guardados antes deste controle: compara o arquivo.
+  const velho = await env.DB.prepare('SELECT codigo FROM comprovantes WHERE codigo != ? AND length(bytes) = ? AND bytes = ?').bind(code, b.length, b).first();
+  if (velho || await usado(env.DB, code, hash, ID.test(id) ? id : '')) throw new Erro(422, 'Este comprovante já foi usado em outro pedido. Cada pedido precisa do seu próprio Pix. Se houver engano, fale com a loja pelo WhatsApp.');
   // Leitura automática falhou: guarda para o dono analisar, sem dar o pedido como recebido.
   const lido = u.searchParams.get('lido') === '1';
   await env.DB.batch([
@@ -378,6 +402,10 @@ async function rota(req, env, ctx) {
   if (k === 'GET /api/admin/docs') {
     const v = await versao(env.DB);
     return json(u.searchParams.get('v') === v ? { igual: true } : { ...await todos(env.DB), v });
+  }
+  if (k === 'POST /api/admin/usado') {
+    const b = await corpo(req, 1000); if (!/^[0-9A-F]{8}$/.test(b.codigo) || !ID.test(b.id)) throw new Erro(400, 'Dados inválidos.');
+    return json({ outro: await usado(env.DB, b.codigo, '', b.id) });
   }
   if (k.startsWith('GET /api/admin/comprovante/')) {
     const c = await env.DB.prepare('SELECT tipo, bytes FROM comprovantes WHERE codigo = ?').bind(u.pathname.split('/').pop()).first();

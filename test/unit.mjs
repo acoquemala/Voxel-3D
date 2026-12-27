@@ -41,9 +41,19 @@ await J('POST', '/api/pedidos', { ...base, medida: 'Engrenagem', obs: 'Tenho pre
 const d2 = (await J('GET', '/api/admin/docs?v=' + d1.v))[1]; assert(Object.values(d2.pedidos).some(o => /Engrenagem/.test(o.obs) && /Tenho pressa/.test(o.obs)), 'observação preservada');
 const pedir = async () => (await J('POST', '/api/pedidos', { ...base, itens: [{ id: 'p', qtd: 1, preco: 12 }] }))[1], subir = async (j, t = '%PDF-1') => (await worker.fetch(new Request(`https://loja.test/api/comprovante?lido=0&codigo=${j.codigo}&chave=${j.chave}`, { method: 'POST', body: t }), env, { waitUntil: x => espera.push(x) })).status;
 const achar = async c => Object.entries((await J('GET', '/api/admin/docs'))[1].pedidos).find(([, o]) => o.code === c), p1 = await pedir(), p2 = await pedir(), p3 = await pedir();
-assert.equal(await subir(p1), 200); assert.equal(await subir(p2), 200); assert.equal((await achar(p1.codigo))[1].hash, (await achar(p2.codigo))[1].hash); assert((await achar(p1.codigo))[1].comp > 1);
+assert.equal(await subir(p1), 200); assert.equal(await subir(p2), 422); assert.equal(await subir(p2, '%PDF-2'), 200); assert((await achar(p1.codigo))[1].comp > 1);
 await api('DELETE', '/api/admin/doc/pedidos/' + (await achar(p3.codigo))[0]); assert.equal(await subir(p3), 410);
 await api('PATCH', '/api/admin/doc/pedidos/' + (await achar(p2.codigo))[0], { status: 'aprovado' }); assert.equal(await subir(p2, '%PDF-outro'), 409); assert.equal(await subir({ ...p1, codigo: p2.codigo }), 403);
+// Comprovante usado uma vez só
+const idDe = (d, f) => 'E12345678' + new Date(d).toISOString().replace(/\D/g, '').slice(0, 12) + f, agora = Date.now(), I1 = idDe(agora, 'A1C2D3F4H5J');
+assert.equal(idPix(`ID da transação\n${I1.slice(0, 20)}\n${I1.slice(20)}\nBanco`), I1.replace(/S/g, '5')); assert.equal(idPix('sem id 12345678'), '');
+assert(avaliarComprovante(`Pix enviado R$ 5,00 ${I1}`, 5, agora).ok && !avaliarComprovante(`Pix enviado R$ 5,00 ${idDe(agora - 864e5, 'A1C2D3F4H5J')}`, 5, agora).ok);
+const dt = x => new Date(x).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }); assert(avaliarComprovante(`Pix enviado R$ 5,00 ${dt(agora)}`, 5, agora).ok && !avaliarComprovante(`Pix enviado R$ 5,00 ${dt(agora - 864e5)}`, 5, agora).ok && !avaliarComprovante('Pix enviado R$ 5,00 em 3 de mar. de 2024', 5, agora).ok);
+const mandar = async (j, corpo, id = '') => (await worker.fetch(new Request(`https://loja.test/api/comprovante?lido=1&id=${id}&codigo=${j.codigo}&chave=${j.chave}`, { method: 'POST', body: corpo }), env, { waitUntil: x => espera.push(x) })).status;
+const u1 = await pedir(), u2 = await pedir(), u3 = await pedir();
+assert.equal(await mandar(u1, '%PDF-u1', I1), 200); assert.equal(await mandar(u2, '%PDF-u1'), 422, 'mesmo arquivo'); assert.equal(await mandar(u2, '%PDF-u2', I1), 422, 'outro print do mesmo Pix'); assert.equal(await mandar(u2, '%PDF-u3', I1.slice(0, -2) + 'XY'), 422, 'erro de leitura');
+await api('DELETE', '/api/admin/doc/pedidos/' + (await achar(u1.codigo))[0]); assert.equal(await mandar(u2, '%PDF-u4', I1), 422, 'mesmo com o pedido excluído'); assert.equal(await mandar(u2, '%PDF-u5', idDe(agora, 'Z9Y8X7W6V5U')), 200, 'outro Pix no mesmo minuto');
+assert.equal((await J('POST', '/api/admin/usado', { codigo: u3.codigo, id: I1 }))[1].outro, u1.codigo); assert.deepEqual((await Promise.all([1, 2].map(async n => mandar(n === 1 ? u3 : await pedir(), '%PDF-junto')))).sort(), [200, 422]);
 // Contas de clientes
 const cli = () => { let ck = ''; return async (m, rota, b, extra = {}) => { const r = await worker.fetch(new Request('https://loja.test' + rota, { method: m, headers: { 'Content-Type': 'application/json', Cookie: ck, ...extra }, body: b && JSON.stringify(b) }), env, { waitUntil: x => espera.push(x) }), c = r.headers.get('Set-Cookie'); if (c) { ck = c.split(';')[0]; assert(/HttpOnly/.test(c) && /Secure/.test(c)); } return [r.status, await r.json()]; }; };
 const A = cli(), A2 = cli(), BB = cli(), ch = x => x.repeat(64), nova = (e, c) => ({ nome: 'Ana Teste', whats: '11955550100', email: e, chave: ch(c) });
